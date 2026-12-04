@@ -1260,23 +1260,48 @@ service cloud.firestore {
       docPdf.setFillColor(11, 25, 44);
       docPdf.rect(0, 0, pageWidth, 27, 'F');
 
-      // Emblema geométrico dourado no cabeçalho do PDF
+      // Emblema geométrico dourado idêntico ao SVG da tela inicial
       docPdf.setDrawColor(223, 192, 104);
-      docPdf.setLineWidth(0.7);
+      docPdf.setLineWidth(0.75);
+      docPdf.setLineCap('butt');
+      docPdf.setLineJoin('miter');
+
       const cx = margin + 6.5;
       const cy = 13.5;
-      docPdf.line(cx, cy - 6.5, cx + 6.5, cy);
-      docPdf.line(cx + 6.5, cy, cx, cy + 6.5);
-      docPdf.line(cx, cy + 6.5, cx - 6.5, cy);
-      docPdf.line(cx - 6.5, cy, cx, cy - 4.2);
-      docPdf.line(cx - 2.2, cy - 4.3, cx + 4.3, cy + 2.2);
-      docPdf.line(cx + 4.3, cy + 2.2, cx + 2.2, cy + 4.3);
-      docPdf.line(cx + 2.2, cy + 4.3, cx - 4.3, cy - 2.2);
-      docPdf.line(cx - 4.3, cy - 2.2, cx - 2.2, cy - 4.3);
-      docPdf.line(cx, cy - 1.8, cx + 1.8, cy);
-      docPdf.line(cx + 1.8, cy, cx, cy + 1.8);
-      docPdf.line(cx, cy + 1.8, cx - 1.8, cy);
-      docPdf.line(cx - 1.8, cy, cx, cy - 1.8);
+      const scale = 0.145;
+      const cos45 = Math.SQRT1_2;
+      const sin45 = Math.SQRT1_2;
+
+      // Função auxiliar que aplica exatamente transform="translate(50 50) rotate(45) translate(-34 -34)"
+      const mapLogoPt = (x, y) => {
+        const dx = x - 34;
+        const dy = y - 34;
+        const rx = dx * cos45 - dy * sin45;
+        const ry = dx * sin45 + dy * cos45;
+        return [cx + rx * scale, cy + ry * scale];
+      };
+
+      const drawLogoPolyline = (pts, closed = false) => {
+        const mapped = pts.map(([x, y]) => mapLogoPt(x, y));
+        for (let i = 0; i < mapped.length - 1; i++) {
+          docPdf.line(mapped[i][0], mapped[i][1], mapped[i + 1][0], mapped[i + 1][1]);
+        }
+        if (closed && mapped.length > 2) {
+          const last = mapped[mapped.length - 1];
+          docPdf.line(last[0], last[1], mapped[0][0], mapped[0][1]);
+        }
+      };
+
+      // <path d="M 4 4 H 64 V 64 H 4 V 18" />
+      drawLogoPolyline([[4, 4], [64, 4], [64, 64], [4, 64], [4, 18]]);
+      // <path d="M 16 4 V 52 H 52 V 16 H 16" />
+      drawLogoPolyline([[16, 4], [16, 52], [52, 52], [52, 16], [16, 16]]);
+      // <path d="M 28 28 H 40 V 40 H 28 Z" />
+      drawLogoPolyline([[28, 28], [40, 28], [40, 40], [28, 40]], true);
+      // <line x1="40" y1="28" x2="52" y2="28" />
+      drawLogoPolyline([[40, 28], [52, 28]]);
+      // <line x1="28" y1="40" x2="28" y2="52" />
+      drawLogoPolyline([[28, 40], [28, 52]]);
 
       // Título e subtítulo em dourado/claro
       docPdf.setTextColor(223, 192, 104);
