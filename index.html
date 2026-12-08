@@ -1,22 +1,15 @@
-```html
+
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>CD Emballerge | Controle Logístico Simples</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Controle Logístico Simples - CD Emballerge</title>
+
   <!-- Tailwind CSS -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter -->
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <!-- Lucide Icons -->
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <!-- jsPDF & AutoTable para geração de Relatório PDF -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
 
+  <!-- Configuração da Paleta Institucional Emballerge (Azul-Marinho Escuro & Dourado) -->
   <script>
     tailwind.config = {
       theme: {
@@ -26,13 +19,13 @@
               950: '#07111F',
               900: '#0B192C',
               800: '#132640',
-              700: '#1D3557',
+              700: '#1D3759',
             },
             gold: {
-              300: '#E8D08C',
+              300: '#EBD594',
               400: '#DFC068',
               500: '#C9A449',
-              600: '#A8842E',
+              600: '#A6832E',
             }
           }
         }
@@ -40,83 +33,189 @@
     }
   </script>
 
+  <!-- Fonte Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- jsPDF e AutoTable para geração de PDF -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+
   <style>
-    html, body {
+    body {
       font-family: 'Inter', sans-serif;
-      overflow-x: hidden;
-      background-color: #f4f6f9;
-      color: #0B192C;
-      -webkit-tap-highlight-color: transparent;
+    }
+    input[type="date"]::-webkit-calendar-picker-indicator {
+      filter: invert(82%) sepia(32%) saturate(653%) hue-rotate(357deg) brightness(93%) contrast(88%);
+      cursor: pointer;
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col">
 
-  <!-- Container de notificações toast (substitui alert()) -->
-  <div id="toast-container" class="fixed bottom-4 right-4 left-4 sm:left-auto sm:w-80 z-50 flex flex-col gap-2 pointer-events-none"></div>
+  <!-- Toast de Feedback -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 hidden transform transition-all duration-300 translate-y-2 opacity-0">
+    <div id="toast-inner" class="flex items-center gap-2.5 bg-navy-900 border border-gold-500/40 text-white text-xs sm:text-sm font-medium px-4 py-3 rounded-xl shadow-lg">
+      <span id="toast-icon" class="w-2.5 h-2.5 rounded-full bg-gold-400"></span>
+      <span id="toast-msg">Ação realizada com sucesso!</span>
+    </div>
+  </div>
 
   <!-- Modal customizado para confirmações, estornos e diagnóstico Firebase -->
   <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-navy-950/70 backdrop-blur-xs flex items-center justify-center p-4">
-    <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-5 shadow-2xl space-y-4">
+    <div class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
       <div class="flex items-start gap-3">
-        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+        <div id="confirm-modal-icon" class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
           <i data-lucide="alert-triangle" class="w-5 h-5"></i>
         </div>
-        <div class="min-w-0 flex-1">
+        <div class="flex-1 min-w-0">
           <h3 id="confirm-modal-title" class="text-base font-bold text-navy-900">Confirmar Ação</h3>
-          <div id="confirm-modal-message" class="text-xs sm:text-sm text-slate-600 mt-1 space-y-2"></div>
+          <p id="confirm-modal-text" class="text-xs sm:text-sm text-slate-600 mt-1 leading-relaxed"></p>
         </div>
       </div>
+      <div id="confirm-modal-extra" class="hidden"></div>
       <div id="confirm-modal-actions" class="flex flex-wrap justify-end gap-2 pt-2 border-t border-slate-100"></div>
     </div>
   </div>
 
+  <!-- =================================================================== -->
+  <!-- TELA DE ACESSO INICIAL (EXPEDIÇÃO COM SENHA OU INVENTÁRIO DIRETO)   -->
+  <!-- =================================================================== -->
+  <div id="access-screen" class="fixed inset-0 z-40 bg-navy-950 flex flex-col items-center justify-center p-4 overflow-y-auto">
+    <div class="w-full max-w-md bg-navy-900 border border-gold-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6 my-auto">
+
+      <!-- Identidade Visual Emballerge -->
+      <div class="flex flex-col items-center text-center space-y-3">
+        <div class="w-16 h-16 rounded-2xl bg-navy-800 border border-gold-500/50 flex items-center justify-center shadow-inner">
+          <svg viewBox="0 0 100 100" class="w-11 h-11" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <g transform="translate(50 50) rotate(45) translate(-34 -34)" stroke="#DFC068" stroke-width="5.5" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M 4 4 H 64 V 64 H 4 V 18" />
+              <path d="M 16 4 V 52 H 52 V 16 H 16" />
+              <path d="M 28 28 H 40 V 40 H 28 Z" />
+              <line x1="40" y1="28" x2="52" y2="28" />
+              <line x1="28" y1="40" x2="28" y2="52" />
+            </g>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-extrabold tracking-wider text-gold-400">CD EMBALLERGE</h1>
+          <p class="text-xs text-slate-300 mt-1">Selecione o perfil de acesso ao sistema logístico</p>
+        </div>
+      </div>
+
+      <!-- Perfil 1: Acesso Expedição (Exige senha Emba@2026) -->
+      <form onsubmit="handleExpedicaoLogin(event)" class="bg-navy-800/90 border border-gold-500/25 rounded-2xl p-4 sm:p-5 space-y-3.5">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-lg bg-gold-500/20 text-gold-400 flex items-center justify-center shrink-0">
+            <i data-lucide="lock" class="w-4 h-4"></i>
+          </div>
+          <div>
+            <h2 class="text-sm font-bold text-white">Acesso Expedição</h2>
+            <p class="text-[11px] text-slate-400">Gestão completa de caminhões e inventário</p>
+          </div>
+        </div>
+
+        <div class="relative">
+          <input type="password" id="login-password" required placeholder="Digite a senha de acesso" class="w-full bg-navy-950/90 border border-navy-700 focus:border-gold-500 rounded-xl pl-3.5 pr-10 py-2.5 text-sm text-white placeholder-slate-400 focus:outline-none">
+          <button type="button" onclick="togglePasswordVisibility()" title="Mostrar/Ocultar senha" class="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-gold-400 cursor-pointer">
+            <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+          </button>
+        </div>
+
+        <p id="login-error-msg" class="hidden text-xs font-semibold text-rose-400 flex items-center gap-1.5">
+          <i data-lucide="alert-circle" class="w-3.5 h-3.5 shrink-0"></i>
+          <span>Senha incorreta. Verifique e tente novamente.</span>
+        </p>
+
+        <button type="submit" class="w-full bg-gold-500 hover:bg-gold-400 active:scale-[0.99] text-navy-950 font-extrabold text-sm py-2.5 px-4 rounded-xl shadow transition flex items-center justify-center gap-2 cursor-pointer">
+          <i data-lucide="log-in" class="w-4 h-4 stroke-[2.5]"></i>
+          <span>Entrar na Expedição</span>
+        </button>
+      </form>
+
+      <!-- Divisor -->
+      <div class="relative flex items-center justify-center">
+        <div class="border-t border-navy-700 w-full"></div>
+        <span class="bg-navy-900 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400">ou</span>
+        <div class="border-t border-navy-700 w-full"></div>
+      </div>
+
+      <!-- Perfil 2: Botão Inventário (Acesso direto, mostra apenas o inventário) -->
+      <button type="button" onclick="enterInventoryOnlyMode()" class="w-full bg-navy-800 hover:bg-navy-700 active:scale-[0.99] border border-gold-500/40 text-gold-300 font-bold text-sm py-3 px-4 rounded-2xl transition flex items-center justify-center gap-2.5 shadow cursor-pointer">
+        <i data-lucide="clipboard-list" class="w-4 h-4 text-gold-400"></i>
+        <span>Inventário (Apenas Consulta de Estoque)</span>
+      </button>
+
+      <p class="text-center text-[10px] tracking-wide text-slate-400 pt-1">
+        A EMBALAGEM CERTA GERA GANHO REAL PARA A OPERAÇÃO.
+      </p>
+    </div>
+  </div>
+
   <!-- CABEÇALHO COM IDENTIDADE VISUAL EMBALLERGE -->
-  <header class="bg-navy-900 text-white sticky top-0 z-30 shadow-lg border-b border-gold-500/30">
+  <header class="bg-navy-900 border-b-2 border-gold-500 sticky top-0 z-30 shadow-md">
     <div class="max-w-5xl mx-auto px-4 py-3.5 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
 
-      <!-- Logo SVG Geométrico + Título + Status da Conexão Firestore -->
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center gap-3.5 min-w-0">
-          <div class="w-11 h-11 rounded-xl bg-navy-800 border border-gold-500/40 flex items-center justify-center shrink-0 shadow-inner">
-            <svg viewBox="0 0 100 100" class="w-8 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
-              <g transform="translate(50 50) rotate(45) translate(-34 -34)" stroke="#DFC068" stroke-width="5.5" stroke-linecap="square" stroke-linejoin="miter">
-                <path d="M 4 4 H 64 V 64 H 4 V 18" />
-                <path d="M 16 4 V 52 H 52 V 16 H 16" />
-                <path d="M 28 28 H 40 V 40 H 28 Z" />
-                <line x1="40" y1="28" x2="52" y2="28" />
-                <line x1="28" y1="40" x2="28" y2="52" />
-              </g>
-            </svg>
-          </div>
-          <div class="min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-base sm:text-lg font-extrabold tracking-wider text-gold-400 leading-tight">CD EMBALLERGE</h1>
-              <button type="button" onclick="openDiagnosticModal()" id="cloud-status-badge" title="Clique para ver detalhes da conexão Firebase galpaoemballerge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-navy-800 border border-gold-500/30 text-gold-300 hover:opacity-90 transition cursor-pointer">
-                <span id="cloud-status-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-                <span id="cloud-status-text">Conectando galpaoemballerge...</span>
-              </button>
-            </div>
-            <p class="text-[11px] sm:text-xs text-slate-300 truncate">Controle de Caminhões &amp; Inventário</p>
+      <!-- Marca & Logotipo Geométrico Dourado -->
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-navy-800 border border-gold-500/40 flex items-center justify-center shrink-0 shadow-inner">
+          <svg viewBox="0 0 100 100" class="w-8 h-8" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <g transform="translate(50 50) rotate(45) translate(-34 -34)" stroke="#DFC068" stroke-width="5.5" stroke-linecap="square" stroke-linejoin="miter">
+              <path d="M 4 4 H 64 V 64 H 4 V 18" />
+              <path d="M 16 4 V 52 H 52 V 16 H 16" />
+              <path d="M 28 28 H 40 V 40 H 28 Z" />
+              <line x1="40" y1="28" x2="52" y2="28" />
+              <line x1="28" y1="40" x2="28" y2="52" />
+            </g>
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base sm:text-lg font-extrabold tracking-wide text-gold-400 leading-tight">CD EMBALLERGE</h1>
+          <div class="flex items-center gap-2 mt-0.5">
+            <p class="text-xs text-slate-300">Controle Logístico &amp; Inventário</p>
+            <button type="button" id="db-status-badge" onclick="openDiagnosticModal()" title="Clique para ver detalhes da conexão Firebase" class="inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-navy-800 border border-navy-700 text-amber-300 cursor-pointer hover:border-gold-500/50 transition">
+              <span id="db-status-dot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+              <span id="db-status-text">Conectando...</span>
+            </button>
           </div>
         </div>
       </div>
 
-      <!-- Filtro de Período (De / Até) e Botão Gerar PDF -->
+      <!-- Filtro de Período (De / Até), Filtro por Operação e Botão Gerar PDF -->
       <div class="flex flex-wrap items-center gap-2">
-        <div class="flex items-center bg-navy-800 border border-navy-700 rounded-xl px-2.5 py-1.5">
-          <span class="text-[11px] font-semibold text-gold-300 mr-1.5">De:</span>
-          <input type="date" id="start-date" onchange="handleDateChange('start')" class="bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer">
-        </div>
+        <div id="filter-dates-group" class="flex flex-wrap items-center gap-2">
+          <div class="flex items-center bg-navy-800 border border-navy-700 rounded-xl px-2.5 py-1.5">
+            <span class="text-[11px] font-semibold text-gold-300 mr-1.5">De:</span>
+            <input type="date" id="start-date" onchange="handleDateChange('start')" class="bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer">
+          </div>
 
-        <div class="flex items-center bg-navy-800 border border-navy-700 rounded-xl px-2.5 py-1.5">
-          <span class="text-[11px] font-semibold text-gold-300 mr-1.5">Até:</span>
-          <input type="date" id="end-date" onchange="handleDateChange('end')" class="bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer">
+          <div class="flex items-center bg-navy-800 border border-navy-700 rounded-xl px-2.5 py-1.5">
+            <span class="text-[11px] font-semibold text-gold-300 mr-1.5">Até:</span>
+            <input type="date" id="end-date" onchange="handleDateChange('end')" class="bg-transparent text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer">
+          </div>
+
+          <div class="flex items-center bg-navy-800 border border-navy-700 rounded-xl px-2.5 py-1.5">
+            <span class="text-[11px] font-semibold text-gold-300 mr-1.5">Filtrar:</span>
+            <select id="filter-operation" onchange="renderAll()" class="bg-navy-800 text-xs sm:text-sm font-semibold text-white focus:outline-none cursor-pointer">
+              <option value="Todos">Todos</option>
+              <option value="Recebimento">Recebido</option>
+              <option value="Expedição">Expedido</option>
+            </select>
+          </div>
         </div>
 
         <button type="button" onclick="generatePDFReport()" class="inline-flex items-center justify-center gap-1.5 bg-gold-500 hover:bg-gold-400 active:scale-95 text-navy-950 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow transition shrink-0 cursor-pointer">
           <i data-lucide="file-down" class="w-4 h-4 stroke-[2.5]"></i>
           <span>Gerar PDF</span>
+        </button>
+
+        <button type="button" onclick="logoutToAccessScreen()" title="Voltar para tela de acesso" class="inline-flex items-center justify-center gap-1.5 bg-navy-800 hover:bg-navy-700 active:scale-95 text-slate-200 border border-navy-700 font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition shrink-0 cursor-pointer">
+          <i data-lucide="log-out" class="w-4 h-4 text-gold-400"></i>
+          <span>Sair</span>
         </button>
       </div>
 
@@ -127,8 +226,8 @@
   <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 space-y-5">
 
     <!-- RESUMO RÁPIDO DO PERÍODO E ESTOQUE -->
-    <section class="grid grid-cols-3 gap-2.5 sm:gap-4">
-      <div class="bg-white border border-slate-200/90 border-l-4 border-l-navy-800 rounded-2xl p-3.5 sm:p-4 shadow-sm">
+    <section id="summary-cards-section" class="grid grid-cols-3 gap-2.5 sm:gap-4">
+      <div id="card-stat-rec" class="bg-white border border-slate-200/90 border-l-4 border-l-navy-800 rounded-2xl p-3.5 sm:p-4 shadow-sm">
         <span class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase">Recebimentos</span>
         <div class="flex items-baseline justify-between mt-1">
           <p id="stat-rec" class="text-xl sm:text-2xl font-extrabold text-navy-800">0</p>
@@ -136,7 +235,7 @@
         </div>
       </div>
 
-      <div class="bg-white border border-slate-200/90 border-l-4 border-l-emerald-600 rounded-2xl p-3.5 sm:p-4 shadow-sm">
+      <div id="card-stat-exp" class="bg-white border border-slate-200/90 border-l-4 border-l-emerald-600 rounded-2xl p-3.5 sm:p-4 shadow-sm">
         <span class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase">Expedições</span>
         <div class="flex items-baseline justify-between mt-1">
           <p id="stat-exp" class="text-xl sm:text-2xl font-extrabold text-emerald-700">0</p>
@@ -144,7 +243,7 @@
         </div>
       </div>
 
-      <div class="bg-white border border-slate-200/90 border-l-4 border-l-gold-500 rounded-2xl p-3.5 sm:p-4 shadow-sm">
+      <div id="card-stat-inv" class="bg-white border border-slate-200/90 border-l-4 border-l-gold-500 rounded-2xl p-3.5 sm:p-4 shadow-sm">
         <span class="text-[11px] sm:text-xs font-semibold text-slate-500 uppercase">Total em Estoque</span>
         <div class="flex items-baseline justify-between mt-1">
           <p id="stat-inv" class="text-xl sm:text-2xl font-extrabold text-gold-600">0</p>
@@ -154,74 +253,85 @@
     </section>
 
     <!-- NAVEGAÇÃO EM 2 ABAS PRINCIPAIS -->
-    <div class="flex bg-navy-900/10 p-1 rounded-2xl border border-navy-900/10">
-      <button type="button" onclick="switchTab('trucks')" id="tab-btn-trucks" class="flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-navy-900 text-gold-400 shadow-sm transition flex items-center justify-center gap-2 cursor-pointer">
-        <i data-lucide="truck" class="w-4 h-4 text-gold-400"></i>
-        <span>Caminhões (Recebimento / Expedição)</span>
+    <div id="main-tabs-nav" class="flex bg-navy-900/10 p-1 rounded-2xl border border-navy-900/10">
+      <button id="tab-btn-trucks" type="button" onclick="switchTab('trucks')" class="flex-1 flex items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-navy-900 text-gold-400 shadow-sm transition cursor-pointer">
+        <i data-lucide="truck" class="w-4 h-4"></i>
+        <span>Caminhões (Receb. / Exped.)</span>
       </button>
-      <button type="button" onclick="switchTab('inventory')" id="tab-btn-inventory" class="flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold text-navy-800 hover:text-navy-950 transition flex items-center justify-center gap-2 cursor-pointer">
-        <i data-lucide="clipboard-list" class="w-4 h-4 text-gold-600"></i>
-        <span>Inventário (Item e Quantidade)</span>
+      <button id="tab-btn-inventory" type="button" onclick="switchTab('inventory')" class="flex-1 flex items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 hover:text-navy-900 transition cursor-pointer">
+        <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+        <span>Inventário (Item e Qtd)</span>
       </button>
     </div>
 
     <!-- =================================================================== -->
-    <!-- ABA 1: CAMINHÕES (RECEBIMENTO E EXPEDIÇÃO)                          -->
+    <!-- SEÇÃO 1: CAMINHÕES (RECEBIMENTO & EXPEDIÇÃO)                        -->
     <!-- =================================================================== -->
     <section id="section-trucks" class="space-y-4">
 
-      <!-- Formulário de Cadastro de Caminhão -->
+      <!-- Formulário de Novo Registro de Caminhão -->
       <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
-        <h2 class="text-sm sm:text-base font-bold text-navy-900 mb-3 flex items-center gap-2">
-          <i data-lucide="plus-circle" class="w-4 h-4 text-gold-500"></i>
-          Cadastrar Movimentação de Caminhão
+        <h2 class="text-sm font-bold text-navy-900 mb-3 flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-gold-600"></i>
+          Registrar Caminhão
         </h2>
 
-        <form onsubmit="addTruck(event)" class="space-y-3">
+        <form id="truck-form" onsubmit="addTruck(event)" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Operação *</label>
-              <select id="truck-type" onchange="updatePartnerLabels()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:border-gold-500 focus:outline-none">
-                <option value="Expedição">Expedição (Saída)</option>
-                <option value="Recebimento">Recebimento (Entrada)</option>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Operação</label>
+              <select id="truck-type" onchange="updatePartnerPlaceholder()" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:border-navy-800">
+                <option value="Recebimento">Recebimento (+ Estoque)</option>
+                <option value="Expedição">Expedição (- Estoque)</option>
               </select>
             </div>
 
             <div>
               <label class="block text-xs font-semibold text-slate-600 mb-1">Placa *</label>
-              <input type="text" id="truck-plate" required placeholder="ABC-1D23" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm uppercase font-semibold focus:border-gold-500 focus:outline-none">
+              <input type="text" id="truck-plate" required placeholder="ABC-1D23" maxlength="8" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm uppercase font-semibold focus:outline-none focus:border-navy-800">
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Motorista / Transportadora *</label>
-              <input type="text" id="truck-driver" required placeholder="Ex: João / TransSul" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm focus:border-gold-500 focus:outline-none">
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Motorista / Transp. *</label>
+              <input type="text" id="truck-driver" required placeholder="Ex: Carlos / TransLog" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-navy-800">
             </div>
 
             <div>
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Status Inicial *</label>
-              <select id="truck-status" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:border-gold-500 focus:outline-none">
-                <option value="Aguardando">Aguardando</option>
-                <option value="Em Doca">Em Doca</option>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Status</label>
+              <select id="truck-status" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium focus:outline-none focus:border-navy-800">
+                <option value="Na Doca">Na Doca</option>
+                <option value="Em Conferência">Em Conferência</option>
                 <option value="Concluído">Concluído</option>
               </select>
             </div>
           </div>
 
-          <!-- Linhas dinâmicas de itens com Cliente/Fornecedor por item -->
-          <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-2.5">
+          <!-- Lista Dinâmica de Itens + Cliente/Fornecedor por Item -->
+          <div class="bg-slate-50 border border-slate-200/80 rounded-xl p-3 sm:p-4 space-y-2.5">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span id="truck-items-helper" class="text-xs font-bold text-navy-800">Itens do Caminhão (Cliente, Item do Inventário e Quantidade) *</span>
-              <button type="button" onclick="addTruckItemRow()" class="inline-flex items-center gap-1 text-xs font-bold text-navy-900 hover:bg-gold-400 bg-gold-500/25 border border-gold-500/40 px-2.5 py-1 rounded-lg transition shrink-0 cursor-pointer">
-                <i data-lucide="plus" class="w-3.5 h-3.5 text-gold-600"></i>
-                <span>Adicionar outro item</span>
+              <span class="text-xs font-bold text-navy-900 uppercase tracking-wide flex items-center gap-1.5">
+                <i data-lucide="boxes" class="w-3.5 h-3.5 text-gold-600"></i>
+                Itens da Carga por Cliente / Fornecedor
+              </span>
+              <button type="button" onclick="addTruckItemRow()" class="inline-flex items-center gap-1 text-xs font-bold text-navy-900 hover:text-navy-700 bg-gold-300/60 hover:bg-gold-300 border border-gold-500/40 px-2.5 py-1.5 rounded-lg transition cursor-pointer">
+                <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                Adicionar outro item
               </button>
             </div>
-            <div id="truck-items-container" class="space-y-2"></div>
+
+            <div id="truck-items-container" class="space-y-2">
+              <!-- Linhas inseridas via JS -->
+            </div>
+
+            <p id="inventory-warning-hint" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
+              Nenhum item cadastrado no inventário. Cadastre os itens na aba <strong>Inventário</strong> antes de lançar um caminhão.
+            </p>
           </div>
 
           <div class="flex justify-end">
-            <button type="submit" id="btn-save-truck" class="w-full sm:w-auto bg-navy-900 hover:bg-navy-800 active:scale-95 text-gold-400 border border-gold-500/30 font-bold text-xs sm:text-sm px-6 py-2.5 rounded-xl shadow-sm transition cursor-pointer">
-              Salvar Caminhão
+            <button id="btn-submit-truck" type="submit" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-navy-900 hover:bg-navy-800 text-gold-400 border border-gold-500/30 font-bold text-sm px-5 py-2.5 rounded-xl transition shadow-sm cursor-pointer">
+              <i data-lucide="check" class="w-4 h-4"></i>
+              <span>Adicionar Caminhão e Atualizar Estoque</span>
             </button>
           </div>
         </form>
@@ -230,109 +340,108 @@
       <!-- Tabela de Caminhões Filtrada pelo Período -->
       <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
         <div class="px-4 py-3 bg-navy-900 text-white border-b border-gold-500/30 flex items-center justify-between">
-          <h3 class="text-xs sm:text-sm font-bold text-gold-300">Registros do Período (<span id="label-date-trucks"></span>)</h3>
+          <h3 class="text-xs sm:text-sm font-bold text-gold-300">Registros do Período (<span id="label-date-trucks"></span>) • <span id="label-filter-op">Todos</span></h3>
           <span id="trucks-count-badge" class="text-xs font-semibold text-slate-300">0 veículo(s)</span>
         </div>
+
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="border-b border-slate-200 text-[11px] font-bold uppercase text-navy-800 bg-slate-100/80">
-                <th class="py-3 px-4">Data</th>
-                <th class="py-3 px-4">Tipo</th>
-                <th class="py-3 px-4">Placa</th>
-                <th class="py-3 px-4">Motorista / Transp.</th>
-                <th class="py-3 px-4">Cliente/Fornecedor • Material • Qtd</th>
-                <th class="py-3 px-4 text-right">Total Un.</th>
-                <th class="py-3 px-4 text-center">Status</th>
-                <th class="py-3 px-4 text-center">Ações</th>
+                <th class="py-3 px-3.5">Data</th>
+                <th class="py-3 px-3.5">Operação</th>
+                <th class="py-3 px-3.5">Placa</th>
+                <th class="py-3 px-3.5">Motorista</th>
+                <th class="py-3 px-3.5">Cliente / Fornecedor • Material • Qtd</th>
+                <th class="py-3 px-3.5 text-right">Total Un.</th>
+                <th class="py-3 px-3.5">Status</th>
+                <th class="py-3 px-3.5 text-center">Ação</th>
               </tr>
             </thead>
             <tbody id="trucks-table-body" class="divide-y divide-slate-100 text-xs sm:text-sm">
-              <tr><td colspan="8" class="py-8 text-center text-slate-400 text-xs sm:text-sm">Carregando registros do Firebase...</td></tr>
+              <tr><td colspan="8" class="py-8 text-center text-slate-400">Carregando registros do Firebase...</td></tr>
             </tbody>
           </table>
         </div>
       </div>
-
     </section>
 
     <!-- =================================================================== -->
-    <!-- ABA 2: INVENTÁRIO SIMPLES (APENAS ITEM E QUANTIDADE)                -->
+    <!-- SEÇÃO 2: INVENTÁRIO (APENAS ITEM E QUANTIDADE - SEM ENDEREÇO)       -->
     <!-- =================================================================== -->
     <section id="section-inventory" class="hidden space-y-4">
 
       <!-- Formulário Simples (Sem Endereço: Apenas Item e Quantidade) -->
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
-        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 class="text-sm sm:text-base font-bold text-navy-900 flex items-center gap-2">
-            <i data-lucide="package-plus" class="w-4 h-4 text-gold-500"></i>
-            Lançar / Atualizar Item no Inventário
-          </h2>
-          <button type="button" id="btn-seed-inventory" onclick="seedInitialInventory()" class="hidden inline-flex items-center gap-1.5 text-xs font-bold text-navy-900 bg-gold-500/20 hover:bg-gold-500/35 border border-gold-500/40 px-3 py-1.5 rounded-xl transition cursor-pointer">
-            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-gold-600"></i>
-            <span>Carregar Itens Padrão</span>
-          </button>
-        </div>
+      <div id="inventory-form-card" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
+        <h2 class="text-sm font-bold text-navy-900 mb-3 flex items-center gap-2">
+          <i data-lucide="package-plus" class="w-4 h-4 text-gold-600"></i>
+          Cadastrar / Atualizar Item no Inventário
+        </h2>
 
-        <form onsubmit="addOrUpdateInventory(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <form id="inventory-form" onsubmit="addOrUpdateInventory(event)" class="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div class="sm:col-span-2">
-            <label class="block text-xs font-semibold text-slate-600 mb-1">Item (Caixa de Papelão) *</label>
-            <input type="text" id="inv-item-name" required placeholder="Ex: Caixa Maleta Kraft 600x400x350mm" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm focus:border-gold-500 focus:outline-none">
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Nome / Modelo da Caixa *</label>
+            <input type="text" id="inv-item" required placeholder="Ex: Caixa Papelão Onda Dupla 40x30x25" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-navy-800">
           </div>
-          <div class="flex gap-2 items-end">
-            <div class="flex-1">
-              <label class="block text-xs font-semibold text-slate-600 mb-1">Quantidade *</label>
-              <input type="number" id="inv-item-qty" min="0" required placeholder="1200" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold focus:border-gold-500 focus:outline-none">
-            </div>
-            <button type="submit" class="bg-navy-900 hover:bg-navy-800 active:scale-95 text-gold-400 border border-gold-500/30 font-bold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition shrink-0 cursor-pointer">
-              Salvar
+
+          <div>
+            <label class="block text-xs font-semibold text-slate-600 mb-1">Quantidade *</label>
+            <input type="number" id="inv-qty" required min="0" placeholder="Ex: 500" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-navy-800">
+          </div>
+
+          <div class="sm:col-span-3 flex flex-wrap justify-between items-center gap-2 pt-1">
+            <button type="button" onclick="seedDefaultInventory()" class="text-xs font-semibold text-slate-500 hover:text-navy-900 underline cursor-pointer">
+              + Popular modelos iniciais de caixas
+            </button>
+
+            <button id="btn-submit-inv" type="submit" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-navy-900 hover:bg-navy-800 text-gold-400 border border-gold-500/30 font-bold text-sm px-5 py-2.5 rounded-xl transition shadow-sm cursor-pointer">
+              <i data-lucide="save" class="w-4 h-4"></i>
+              <span>Salvar no Inventário</span>
             </button>
           </div>
         </form>
       </div>
 
-      <!-- Tabela de Inventário com Busca, Ajuste Rápido (-10/+10), Edição e Exclusão -->
+      <!-- Tabela Simples de Inventário -->
       <div class="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-sm">
-        <div class="px-4 py-3 bg-navy-900 text-white border-b border-gold-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-xs sm:text-sm font-bold text-gold-300">Posição Atual de Inventário (Item e Quantidade)</h3>
+        <div class="px-4 py-3 bg-navy-900 text-white border-b border-gold-500/30 flex flex-wrap items-center justify-between gap-2">
+          <h3 class="text-xs sm:text-sm font-bold text-gold-300">Posição Atual do Inventário</h3>
+          <div class="flex items-center gap-2">
+            <input type="text" id="inv-search" oninput="renderAll()" placeholder="Buscar item..." class="bg-navy-800 border border-navy-700 rounded-lg px-2.5 py-1 text-xs text-white placeholder-slate-400 focus:outline-none focus:border-gold-400">
             <span id="inv-count-badge" class="text-xs font-semibold text-slate-300">0 item(ns)</span>
           </div>
-          <div class="relative w-full sm:w-64">
-            <i data-lucide="search" class="w-3.5 h-3.5 text-gold-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
-            <input type="text" id="inv-search" oninput="renderAll()" placeholder="Buscar item no inventário..." class="w-full bg-navy-800 border border-navy-700 rounded-xl pl-8 pr-3 py-1.5 text-xs text-white placeholder-slate-400 focus:border-gold-500 focus:outline-none">
-          </div>
         </div>
+
         <div class="overflow-x-auto">
           <table class="w-full text-left border-collapse">
             <thead>
               <tr class="border-b border-slate-200 text-[11px] font-bold uppercase text-navy-800 bg-slate-100/80">
                 <th class="py-3 px-4">Item (Caixa de Papelão)</th>
                 <th class="py-3 px-4 text-right">Quantidade</th>
-                <th class="py-3 px-4 text-center w-36">Ajuste Rápido</th>
-                <th class="py-3 px-4 text-center w-24">Ações</th>
+                <th id="th-inv-adjust" class="py-3 px-4 text-center w-36">Ajuste Rápido</th>
+                <th id="th-inv-actions" class="py-3 px-4 text-center w-24">Ações</th>
               </tr>
             </thead>
             <tbody id="inventory-table-body" class="divide-y divide-slate-100 text-xs sm:text-sm">
-              <tr><td colspan="4" class="py-8 text-center text-slate-400 text-xs sm:text-sm">Carregando inventário do Firebase...</td></tr>
+              <tr><td colspan="4" class="py-8 text-center text-slate-400">Carregando inventário do Firebase...</td></tr>
             </tbody>
           </table>
         </div>
       </div>
-
     </section>
 
   </main>
 
-  <!-- Rodapé institucional com o lema da marca -->
-  <footer class="bg-navy-950 text-slate-400 border-t border-gold-500/20 py-3 px-4 mt-6">
-    <div class="max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1 text-[11px]">
-      <span class="font-bold tracking-wider text-gold-400">EMBALLERGE</span>
-      <span class="tracking-wide text-slate-300 text-center sm:text-right">A EMBALAGEM CERTA GERA GANHO REAL PARA A OPERAÇÃO.</span>
-    </div>
+  <!-- Rodapé Institucional -->
+  <footer class="max-w-5xl w-full mx-auto px-4 py-4 text-center">
+    <p class="text-[11px] font-semibold tracking-wider text-navy-800/70">
+      EMBALLERGE &bull; A EMBALAGEM CERTA GERA GANHO REAL PARA A OPERAÇÃO.
+    </p>
   </footer>
 
-  <!-- INTEGRAÇÃO EXCLUSIVA COM FIREBASE FIRESTORE (PROJETO: galpaoemballerge) -->
+  <!-- =================================================================== -->
+  <!-- INTEGRAÇÃO FIREBASE FIRESTORE (PROJETO ÚNICO: galpaoemballerge)     -->
+  <!-- =================================================================== -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
     import { getAnalytics } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-analytics.js";
@@ -344,11 +453,11 @@
       updateDoc,
       deleteDoc,
       onSnapshot,
-      writeBatch,
-      runTransaction
+      runTransaction,
+      serverTimestamp
     } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 
-    // Configuração Firebase exata do projeto galpaoemballerge
+    // Configuração oficial do Firebase (galpaoemballerge)
     const firebaseConfig = {
       apiKey: "AIzaSyB_5G87zAbzFjdFDcyaM2hXtlKwPtcNrCE",
       authDomain: "galpaoemballerge.firebaseapp.com",
@@ -359,28 +468,117 @@
       measurementId: "G-RMYK71H52K"
     };
 
+    // Inicializa Firebase e Analytics
     const app = initializeApp(firebaseConfig);
     try {
       getAnalytics(app);
-    } catch (e) {
-      console.warn('Analytics indisponível neste contexto:', e);
+    } catch (analyticsErr) {
+      console.warn("Analytics opcional não inicializado neste ambiente:", analyticsErr);
     }
+
     const db = getFirestore(app);
+    const inventoryCol = collection(db, "emballerge_inventory");
+    const trucksCol = collection(db, "emballerge_trucks");
 
-    const COL_INVENTORY = 'emballerge_inventory';
-    const COL_TRUCKS = 'emballerge_trucks';
-
-    let state = {
+    // Estado em memória alimentado exclusivamente pelo Firebase Firestore
+    const state = {
       trucks: [],
       inventory: []
     };
 
     let isInventoryLoaded = false;
     let isTrucksLoaded = false;
-    let lastConnectionError = null;
-    let shownPermissionWarning = false;
+    let lastFirebaseError = null;
     let unsubInventory = null;
     let unsubTrucks = null;
+    let accessMode = null; // 'expedicao' | 'inventory_only'
+
+    // =========================================================================
+    // CONTROLE DA TELA DE ACESSO (EXPEDIÇÃO COM SENHA OU APENAS INVENTÁRIO)
+    // =========================================================================
+    function togglePasswordVisibility() {
+      const input = document.getElementById('login-password');
+      const icon = document.getElementById('eye-icon');
+      if (input.type === 'password') {
+        input.type = 'text';
+        icon.setAttribute('data-lucide', 'eye-off');
+      } else {
+        input.type = 'password';
+        icon.setAttribute('data-lucide', 'eye');
+      }
+      lucide.createIcons();
+    }
+
+    function handleExpedicaoLogin(e) {
+      e.preventDefault();
+      const passwordInput = document.getElementById('login-password');
+      const errorMsg = document.getElementById('login-error-msg');
+
+      if (passwordInput.value === 'Emba@2026') {
+        errorMsg.classList.add('hidden');
+        passwordInput.value = '';
+        applyAccessMode('expedicao');
+        showToast('Acesso Expedição liberado!');
+      } else {
+        errorMsg.classList.remove('hidden');
+        passwordInput.focus();
+        passwordInput.select();
+      }
+    }
+
+    function enterInventoryOnlyMode() {
+      document.getElementById('login-error-msg').classList.add('hidden');
+      document.getElementById('login-password').value = '';
+      applyAccessMode('inventory_only');
+      showToast('Visualizando apenas o Inventário.');
+    }
+
+    function applyAccessMode(mode) {
+      accessMode = mode;
+      const accessScreen = document.getElementById('access-screen');
+      const filterDatesGroup = document.getElementById('filter-dates-group');
+      const mainTabsNav = document.getElementById('main-tabs-nav');
+      const summarySection = document.getElementById('summary-cards-section');
+      const cardRec = document.getElementById('card-stat-rec');
+      const cardExp = document.getElementById('card-stat-exp');
+      const invFormCard = document.getElementById('inventory-form-card');
+      const thAdjust = document.getElementById('th-inv-adjust');
+      const thActions = document.getElementById('th-inv-actions');
+
+      accessScreen.classList.add('hidden');
+
+      if (mode === 'inventory_only') {
+        filterDatesGroup.classList.add('hidden');
+        mainTabsNav.classList.add('hidden');
+        cardRec.classList.add('hidden');
+        cardExp.classList.add('hidden');
+        summarySection.className = 'grid grid-cols-1 gap-2.5 sm:gap-4';
+        invFormCard.classList.add('hidden');
+        thAdjust.classList.add('hidden');
+        thActions.classList.add('hidden');
+        switchTab('inventory');
+      } else {
+        filterDatesGroup.classList.remove('hidden');
+        mainTabsNav.classList.remove('hidden');
+        cardRec.classList.remove('hidden');
+        cardExp.classList.remove('hidden');
+        summarySection.className = 'grid grid-cols-3 gap-2.5 sm:gap-4';
+        invFormCard.classList.remove('hidden');
+        thAdjust.classList.remove('hidden');
+        thActions.classList.remove('hidden');
+        switchTab('trucks');
+      }
+
+      renderAll();
+    }
+
+    function logoutToAccessScreen() {
+      accessMode = null;
+      document.getElementById('login-password').value = '';
+      document.getElementById('login-error-msg').classList.add('hidden');
+      document.getElementById('access-screen').classList.remove('hidden');
+      lucide.createIcons();
+    }
 
     // =========================================================================
     // UTILITÁRIOS DE DATA, TOAST, MODAL E ABAS
@@ -394,82 +592,100 @@
 
     function formatDateBR(isoDate) {
       if (!isoDate) return '-';
-      const parts = isoDate.split('-');
-      if (parts.length !== 3) return isoDate;
-      return `${parts[2]}/${parts[1]}/${parts[0]}`;
+      const [y, m, d] = isoDate.split('-');
+      return `${d}/${m}/${y}`;
     }
 
-    function formatPeriodBR(startIso, endIso) {
-      if (!startIso && !endIso) return '-';
-      if (startIso === endIso) return formatDateBR(startIso);
-      return `${formatDateBR(startIso)} a ${formatDateBR(endIso)}`;
+    function formatPeriodBR(startISO, endISO) {
+      if (startISO === endISO) return formatDateBR(startISO);
+      return `${formatDateBR(startISO)} a ${formatDateBR(endISO)}`;
     }
 
-    function isDateInRange(dateStr, startIso, endIso) {
+    function isDateInRange(dateStr, startISO, endISO) {
       if (!dateStr) return false;
-      return dateStr >= startIso && dateStr <= endIso;
+      return dateStr >= startISO && dateStr <= endISO;
     }
 
-    // Garante que a Data Fim não seja anterior à Data Início
-    function handleDateChange(changed) {
+    function handleDateChange(changedField) {
       const startInput = document.getElementById('start-date');
       const endInput = document.getElementById('end-date');
-      if (startInput.value && endInput.value && startInput.value > endInput.value) {
-        if (changed === 'start') {
-          endInput.value = startInput.value;
-        } else {
-          startInput.value = endInput.value;
-        }
+
+      if (!startInput.value) startInput.value = getTodayISO();
+      if (!endInput.value) endInput.value = startInput.value;
+
+      if (changedField === 'start' && startInput.value > endInput.value) {
+        endInput.value = startInput.value;
+      } else if (changedField === 'end' && endInput.value < startInput.value) {
+        startInput.value = endInput.value;
       }
+
       renderAll();
     }
 
-    function showToast(message, type = 'success') {
-      const container = document.getElementById('toast-container');
-      const toast = document.createElement('div');
-      toast.className = `pointer-events-auto flex items-center gap-2.5 px-4 py-3 rounded-xl shadow-lg text-xs sm:text-sm font-semibold text-white transition-all duration-300 ${
-        type === 'error' ? 'bg-rose-600' : 'bg-navy-900 border border-gold-500/40'
-      }`;
-      toast.innerHTML = `<i data-lucide="${type === 'error' ? 'alert-circle' : 'check-circle-2'}" class="w-4 h-4 shrink-0 text-gold-400"></i><span>${escapeHTML(message)}</span>`;
-      container.appendChild(toast);
-      lucide.createIcons();
-      setTimeout(() => {
-        toast.style.opacity = '0';
-        setTimeout(() => toast.remove(), 300);
-      }, 3400);
+    function setDbStatus(status, label) {
+      const badge = document.getElementById('db-status-badge');
+      const dot = document.getElementById('db-status-dot');
+      const text = document.getElementById('db-status-text');
+      if (!badge || !dot || !text) return;
+
+      text.textContent = label;
+      if (status === 'online') {
+        badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-navy-800 border border-emerald-500/40 text-emerald-300 cursor-pointer hover:border-gold-500/50 transition';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400';
+      } else if (status === 'error') {
+        badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-navy-800 border border-rose-500/50 text-rose-300 cursor-pointer hover:border-gold-500/50 transition';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-rose-400';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-navy-800 border border-navy-700 text-amber-300 cursor-pointer hover:border-gold-500/50 transition';
+        dot.className = 'w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse';
+      }
     }
 
-    function escapeHTML(str = '') {
-      return String(str)
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;')
-        .replace(/"/g, '&quot;');
+    function showToast(message, isError = false) {
+      const toast = document.getElementById('toast');
+      const msg = document.getElementById('toast-msg');
+      const icon = document.getElementById('toast-icon');
+      msg.textContent = message;
+      icon.className = isError ? 'w-2.5 h-2.5 rounded-full bg-rose-400' : 'w-2.5 h-2.5 rounded-full bg-gold-400';
+
+      toast.classList.remove('hidden');
+      requestAnimationFrame(() => {
+        toast.classList.remove('translate-y-2', 'opacity-0');
+      });
+
+      clearTimeout(window._toastTimer);
+      window._toastTimer = setTimeout(() => {
+        toast.classList.add('translate-y-2', 'opacity-0');
+        setTimeout(() => toast.classList.add('hidden'), 300);
+      }, 3200);
     }
 
-    function openConfirmModal({ title, message, messageHtml, buttons }) {
+    function openConfirmModal({ title, text, extraHtml = '', buttons = [] }) {
       const modal = document.getElementById('confirm-modal');
       document.getElementById('confirm-modal-title').textContent = title;
-      const msgBox = document.getElementById('confirm-modal-message');
-      if (messageHtml) {
-        msgBox.innerHTML = messageHtml;
+      document.getElementById('confirm-modal-text').textContent = text;
+
+      const extraEl = document.getElementById('confirm-modal-extra');
+      if (extraHtml) {
+        extraEl.innerHTML = extraHtml;
+        extraEl.classList.remove('hidden');
       } else {
-        msgBox.textContent = message || '';
+        extraEl.innerHTML = '';
+        extraEl.classList.add('hidden');
       }
 
-      const actionsContainer = document.getElementById('confirm-modal-actions');
-      actionsContainer.innerHTML = '';
-
+      const actionsEl = document.getElementById('confirm-modal-actions');
+      actionsEl.innerHTML = '';
       buttons.forEach(btn => {
-        const buttonEl = document.createElement('button');
-        buttonEl.type = 'button';
-        buttonEl.textContent = btn.label;
-        buttonEl.className = `${btn.className} cursor-pointer`;
-        buttonEl.onclick = () => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = btn.label;
+        b.className = btn.className || 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer';
+        b.onclick = () => {
           closeConfirmModal();
           if (btn.onClick) btn.onClick();
         };
-        actionsContainer.appendChild(buttonEl);
+        actionsEl.appendChild(b);
       });
 
       modal.classList.remove('hidden');
@@ -480,75 +696,24 @@
       document.getElementById('confirm-modal').classList.add('hidden');
     }
 
-    function switchTab(tab) {
-      const secTrucks = document.getElementById('section-trucks');
-      const secInv = document.getElementById('section-inventory');
-      const btnTrucks = document.getElementById('tab-btn-trucks');
-      const btnInv = document.getElementById('tab-btn-inventory');
-
-      if (tab === 'trucks') {
-        secTrucks.classList.remove('hidden');
-        secInv.classList.add('hidden');
-        btnTrucks.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-navy-900 text-gold-400 shadow-sm transition flex items-center justify-center gap-2 cursor-pointer';
-        btnInv.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold text-navy-800 hover:text-navy-950 transition flex items-center justify-center gap-2 cursor-pointer';
-      } else {
-        secTrucks.classList.add('hidden');
-        secInv.classList.remove('hidden');
-        btnInv.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-bold bg-navy-900 text-gold-400 shadow-sm transition flex items-center justify-center gap-2 cursor-pointer';
-        btnTrucks.className = 'flex-1 py-2.5 px-3 rounded-xl text-xs sm:text-sm font-semibold text-navy-800 hover:text-navy-950 transition flex items-center justify-center gap-2 cursor-pointer';
-      }
-    }
-
-    // =========================================================================
-    // STATUS E DIAGNÓSTICO DO FIRESTORE (galpaoemballerge)
-    // =========================================================================
-    function setCloudStatus(status, label, errorObj = null) {
-      const dot = document.getElementById('cloud-status-dot');
-      const text = document.getElementById('cloud-status-text');
-      const badge = document.getElementById('cloud-status-badge');
-
-      text.textContent = label;
-      if (status === 'online') {
-        lastConnectionError = null;
-        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
-        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-navy-800 border border-emerald-500/40 text-emerald-300 hover:opacity-90 transition cursor-pointer';
-      } else if (status === 'syncing') {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
-        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-navy-800 border border-gold-500/40 text-gold-300 hover:opacity-90 transition cursor-pointer';
-      } else {
-        if (errorObj) lastConnectionError = errorObj;
-        dot.className = 'w-2 h-2 rounded-full bg-rose-500';
-        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-navy-800 border border-rose-500/40 text-rose-300 hover:opacity-90 transition cursor-pointer';
-      }
-    }
-
     function openDiagnosticModal() {
-      if (!lastConnectionError) {
+      if (!lastFirebaseError) {
         openConfirmModal({
-          title: 'Banco Único Ativo — galpaoemballerge',
-          messageHtml: `
-            <p>Todos os registros de caminhões e inventário estão conectados exclusivamente ao Firebase Firestore do projeto <strong>galpaoemballerge</strong>.</p>
-            <p class="text-xs text-slate-500">Coleções: <code>emballerge_inventory</code> e <code>emballerge_trucks</code>.</p>
-          `,
+          title: 'Banco Único Conectado (galpaoemballerge)',
+          text: `Sincronização em tempo real ativa com o projeto Firebase "galpaoemballerge". Todos os ${state.inventory.length} item(ns) de inventário e ${state.trucks.length} caminhão(ões) estão salvos exclusivamente neste banco.`,
           buttons: [
             {
               label: 'Fechar',
-              className: 'px-4 py-2 rounded-xl text-xs font-bold bg-navy-900 text-gold-400 hover:bg-navy-800 transition'
+              className: 'px-4 py-2 rounded-xl text-xs font-bold bg-navy-900 text-gold-400 hover:bg-navy-800 transition cursor-pointer'
             }
           ]
         });
         return;
       }
 
-      const code = lastConnectionError?.code || 'erro-desconhecido';
+      const code = lastFirebaseError.code || 'erro-desconhecido';
       const isPerm = code.includes('permission-denied');
-
-      openConfirmModal({
-        title: isPerm ? 'Permissão Bloqueada no Firestore (galpaoemballerge)' : `Erro de Conexão (${code})`,
-        messageHtml: isPerm
-          ? `
-            <p>O banco <strong>galpaoemballerge</strong> recusou o acesso (<code>permission-denied</code>). No Console do Firebase &gt; Firestore Database &gt; Regras, publique:</p>
-            <pre class="bg-slate-900 text-gold-300 text-[11px] p-3 rounded-xl overflow-x-auto leading-relaxed">rules_version = '2';
+      const rulesSnippet = `<pre class="bg-navy-950 text-gold-300 text-[11px] p-3 rounded-xl overflow-x-auto font-mono leading-relaxed select-all">rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     match /emballerge_inventory/{docId} {
@@ -558,381 +723,326 @@ service cloud.firestore {
       allow read, write: if true;
     }
   }
-}</pre>
-          `
-          : `
-            <p>Código: <code>${escapeHTML(code)}</code> — ${escapeHTML(lastConnectionError?.message || 'Falha de comunicação com o Firestore.')}</p>
-            <p>Verifique a internet e se o Firestore Database está habilitado no projeto <strong>galpaoemballerge</strong>.</p>
-          `,
+}</pre>`;
+
+      openConfirmModal({
+        title: isPerm ? 'Permissão Bloqueada no Firestore (galpaoemballerge)' : `Erro de Conexão Firebase (${code})`,
+        text: isPerm
+          ? 'O banco galpaoemballerge recusou o acesso (permission-denied). No Console do Firebase > Firestore Database > Regras, publique:'
+          : `Detalhe técnico: ${lastFirebaseError.message || code}`,
+        extraHtml: isPerm ? rulesSnippet : '',
         buttons: [
           {
             label: 'Reconectar',
-            className: 'px-4 py-2 rounded-xl text-xs font-bold bg-gold-500 text-navy-950 hover:bg-gold-400 transition',
-            onClick: () => initRealtimeListeners()
+            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-gold-500 text-navy-950 hover:bg-gold-400 transition cursor-pointer',
+            onClick: () => startFirestoreSync()
           },
           {
             label: 'Fechar',
-            className: 'px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition'
+            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer'
           }
         ]
       });
     }
 
+    function switchTab(tabName) {
+      const secTrucks = document.getElementById('section-trucks');
+      const secInv = document.getElementById('section-inventory');
+      const btnTrucks = document.getElementById('tab-btn-trucks');
+      const btnInv = document.getElementById('tab-btn-inventory');
+
+      if (tabName === 'trucks') {
+        secTrucks.classList.remove('hidden');
+        secInv.classList.add('hidden');
+        btnTrucks.className = 'flex-1 flex items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-navy-900 text-gold-400 shadow-sm transition cursor-pointer';
+        btnInv.className = 'flex-1 flex items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 hover:text-navy-900 transition cursor-pointer';
+      } else {
+        secTrucks.classList.add('hidden');
+        secInv.classList.remove('hidden');
+        btnInv.className = 'flex-1 flex items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-bold rounded-xl bg-navy-900 text-gold-400 shadow-sm transition cursor-pointer';
+        btnTrucks.className = 'flex-1 flex items-center justify-center gap-2 py-2.5 text-xs sm:text-sm font-semibold rounded-xl text-slate-600 hover:text-navy-900 transition cursor-pointer';
+      }
+    }
+
     // =========================================================================
-    // LISTENERS EM TEMPO REAL (onSnapshot) EM galpaoemballerge
+    // LISTENER EM TEMPO REAL DO BANCO ÚNICO (galpaoemballerge)
     // =========================================================================
-    function initRealtimeListeners() {
+    function startFirestoreSync() {
       if (unsubInventory) unsubInventory();
       if (unsubTrucks) unsubTrucks();
 
-      setCloudStatus('syncing', 'Conectando galpaoemballerge...');
+      setDbStatus('connecting', 'Sincronizando...');
 
       unsubInventory = onSnapshot(
-        collection(db, COL_INVENTORY),
-        snapshot => {
+        inventoryCol,
+        (snapshot) => {
+          lastFirebaseError = null;
           state.inventory = snapshot.docs
             .map(d => ({ docId: d.id, ...d.data() }))
-            .sort((a, b) => (a.item || '').localeCompare(b.item || ''));
+            .sort((a, b) => (a.item || '').localeCompare(b.item || '', 'pt-BR'));
 
           isInventoryLoaded = true;
-          updateSeedButtonVisibility();
-          refreshTruckSelectOptions();
+          refreshAllTruckItemSelects();
+          if (isTrucksLoaded) {
+            setDbStatus('online', 'galpaoemballerge • Online');
+          }
           renderAll();
-
-          if (isInventoryLoaded && isTrucksLoaded) {
-            setCloudStatus('online', 'galpaoemballerge • Online');
-          }
         },
-        err => {
-          console.error('Erro listener inventário:', err);
-          setCloudStatus('offline', 'Erro Firestore', err);
-          if (err.code === 'permission-denied' && !shownPermissionWarning) {
-            shownPermissionWarning = true;
-            openDiagnosticModal();
-          }
+        (error) => {
+          console.error('Erro ao ler inventário:', error);
+          lastFirebaseError = error;
+          setDbStatus('error', 'Erro Firestore');
+          isInventoryLoaded = true;
+          renderAll();
         }
       );
 
       unsubTrucks = onSnapshot(
-        collection(db, COL_TRUCKS),
-        snapshot => {
+        trucksCol,
+        (snapshot) => {
+          lastFirebaseError = null;
           state.trucks = snapshot.docs
-            .map(d => {
-              const data = d.data();
-              const items = Array.isArray(data.items)
-                ? data.items
-                : [{ partner: data.partner || '', item: data.material || 'Material', qty: Number(data.qty) || 0 }];
-              return {
-                docId: d.id,
-                ...data,
-                items
-              };
-            })
-            .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            .map(d => ({ docId: d.id, ...d.data() }))
+            .sort((a, b) => {
+              const dateCmp = (b.date || '').localeCompare(a.date || '');
+              if (dateCmp !== 0) return dateCmp;
+              const timeA = a.createdAt?.toMillis ? a.createdAt.toMillis() : 0;
+              const timeB = b.createdAt?.toMillis ? b.createdAt.toMillis() : 0;
+              return timeB - timeA;
+            });
 
           isTrucksLoaded = true;
+          if (isInventoryLoaded) {
+            setDbStatus('online', 'galpaoemballerge • Online');
+          }
           renderAll();
-
-          if (isInventoryLoaded && isTrucksLoaded) {
-            setCloudStatus('online', 'galpaoemballerge • Online');
-          }
         },
-        err => {
-          console.error('Erro listener caminhões:', err);
-          setCloudStatus('offline', 'Erro Firestore', err);
-          if (err.code === 'permission-denied' && !shownPermissionWarning) {
-            shownPermissionWarning = true;
-            openDiagnosticModal();
-          }
+        (error) => {
+          console.error('Erro ao ler caminhões:', error);
+          lastFirebaseError = error;
+          setDbStatus('error', 'Erro Firestore');
+          isTrucksLoaded = true;
+          renderAll();
         }
       );
     }
 
-    function updateSeedButtonVisibility() {
-      const seedBtn = document.getElementById('btn-seed-inventory');
-      if (!seedBtn) return;
-      if (isInventoryLoaded && state.inventory.length === 0) {
-        seedBtn.classList.remove('hidden');
+    // =========================================================================
+    // LINHAS DE ITENS DO CAMINHÃO + CLIENTE / FORNECEDOR POR ITEM
+    // =========================================================================
+    function buildInventoryOptionsHTML(selectedDocId = '') {
+      if (state.inventory.length === 0) {
+        return `<option value="">-- Cadastre itens no Inventário primeiro --</option>`;
+      }
+
+      const defaultOption = `<option value="">Selecione o item do inventário...</option>`;
+      const itemsOptions = state.inventory.map(inv => {
+        const isSelected = String(inv.docId) === String(selectedDocId) ? 'selected' : '';
+        return `<option value="${escapeHTML(inv.docId)}" ${isSelected}>${escapeHTML(inv.item)} (Estoque: ${Number(inv.qty).toLocaleString('pt-BR')} un.)</option>`;
+      }).join('');
+
+      return defaultOption + itemsOptions;
+    }
+
+    function getCurrentPartnerPlaceholder() {
+      const type = document.getElementById('truck-type')?.value || 'Recebimento';
+      return type === 'Recebimento' ? 'Fornecedor (Ex: Klabin)' : 'Cliente (Ex: Mercado Livre)';
+    }
+
+    function updatePartnerPlaceholder() {
+      const placeholder = getCurrentPartnerPlaceholder();
+      document.querySelectorAll('.truck-item-partner').forEach(input => {
+        input.placeholder = placeholder;
+      });
+    }
+
+    function refreshAllTruckItemSelects() {
+      const selects = document.querySelectorAll('.truck-item-select');
+      const hint = document.getElementById('inventory-warning-hint');
+
+      if (state.inventory.length === 0 && isInventoryLoaded) {
+        hint?.classList.remove('hidden');
       } else {
-        seedBtn.classList.add('hidden');
+        hint?.classList.add('hidden');
       }
-    }
 
-    async function seedInitialInventory() {
-      const today = getTodayISO();
-      const samples = [
-        { item: 'Caixa Maleta Kraft 600x400x350mm', qty: 4500, date: today, updatedAt: Date.now() },
-        { item: 'Caixa Corte e Vinco 400x300x200mm', qty: 3200, date: today, updatedAt: Date.now() },
-        { item: 'Chapa Papelão Ondulado BC 1200x1000mm', qty: 2400, date: today, updatedAt: Date.now() }
-      ];
-
-      try {
-        setCloudStatus('syncing', 'Salvando itens...');
-        const batch = writeBatch(db);
-        samples.forEach(sample => {
-          const ref = doc(collection(db, COL_INVENTORY));
-          batch.set(ref, sample);
-        });
-        await batch.commit();
-        setCloudStatus('online', 'galpaoemballerge • Online');
-        showToast('Itens padrão adicionados ao inventário!');
-      } catch (err) {
-        console.error('Erro ao popular inventário:', err);
-        setCloudStatus('offline', 'Erro ao salvar', err);
-        if (err.code === 'permission-denied') {
-          openDiagnosticModal();
-        } else {
-          showToast('Erro ao carregar itens padrão.', 'error');
-        }
-      }
-    }
-
-    // =========================================================================
-    // FORMULÁRIO DE CAMINHÕES E SELEÇÃO DE ITENS DO INVENTÁRIO
-    // =========================================================================
-    function getInventoryCatalog() {
-      const map = new Map();
-      state.inventory.forEach(entry => {
-        const cleanName = (entry.item || '').trim();
-        if (!cleanName) return;
-        const key = cleanName.toLowerCase();
-        if (!map.has(key)) {
-          map.set(key, { item: cleanName, totalQty: 0 });
-        }
-        map.get(key).totalQty += Number(entry.qty) || 0;
-      });
-      return Array.from(map.values()).sort((a, b) => a.item.localeCompare(b.item));
-    }
-
-    function buildInventoryOptionsHTML(selectedValue = '') {
-      const catalog = getInventoryCatalog();
-      if (catalog.length === 0) {
-        return `<option value="">Cadastre itens na aba Inventário primeiro...</option>`;
-      }
-      let html = `<option value="">Selecione o item do inventário...</option>`;
-      catalog.forEach(c => {
-        const isSelected = c.item.toLowerCase() === String(selectedValue).toLowerCase() ? 'selected' : '';
-        html += `<option value="${escapeHTML(c.item)}" ${isSelected}>${escapeHTML(c.item)} (Saldo: ${c.totalQty.toLocaleString('pt-BR')} un.)</option>`;
-      });
-      return html;
-    }
-
-    function refreshTruckSelectOptions() {
-      document.querySelectorAll('#truck-items-container .truck-item-name').forEach(select => {
-        const currentVal = select.value;
-        select.innerHTML = buildInventoryOptionsHTML(currentVal);
+      selects.forEach(select => {
+        const currentValue = select.value;
+        select.innerHTML = buildInventoryOptionsHTML(currentValue);
       });
     }
 
-    function getPartnerLabel() {
-      const type = document.getElementById('truck-type').value;
-      return type === 'Recebimento' ? 'Fornecedor' : 'Cliente';
-    }
-
-    function updatePartnerLabels() {
-      const partnerWord = getPartnerLabel();
-      const helper = document.getElementById('truck-items-helper');
-      if (helper) {
-        helper.textContent = `Itens do Caminhão (${partnerWord}, Item do Inventário e Quantidade) *`;
-      }
-      document.querySelectorAll('#truck-items-container .truck-item-partner').forEach(input => {
-        input.placeholder = `${partnerWord} *`;
-      });
-    }
-
-    function addTruckItemRow(itemName = '', itemQty = '', partnerName = '') {
+    function addTruckItemRow(selectedDocId = '', qty = '', partner = '') {
       const container = document.getElementById('truck-items-container');
-      const partnerWord = getPartnerLabel();
       const row = document.createElement('div');
-      row.className = 'truck-item-row flex flex-col lg:flex-row gap-2 items-stretch lg:items-center';
+      row.className = 'truck-item-row grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white sm:bg-transparent p-2 sm:p-0 rounded-xl border sm:border-0 border-slate-200';
+      const placeholder = getCurrentPartnerPlaceholder();
+
       row.innerHTML = `
-        <input type="text" required value="${escapeHTML(partnerName)}" placeholder="${partnerWord} *" class="truck-item-partner w-full lg:w-52 bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:border-gold-500 focus:outline-none">
-        <select required class="truck-item-name flex-1 bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-medium focus:border-gold-500 focus:outline-none">
-          ${buildInventoryOptionsHTML(itemName)}
-        </select>
-        <div class="flex gap-2 items-center">
-          <input type="number" min="1" required value="${escapeHTML(itemQty)}" placeholder="Qtd *" class="truck-item-qty w-full lg:w-28 bg-white border border-slate-300 rounded-xl px-3 py-2 text-xs sm:text-sm font-semibold focus:border-gold-500 focus:outline-none">
-          <button type="button" onclick="removeTruckItemRow(this)" title="Remover item" class="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition shrink-0 cursor-pointer">
-            <i data-lucide="x" class="w-4 h-4"></i>
+        <div class="sm:col-span-4">
+          <input type="text" required value="${escapeHTML(partner)}" placeholder="${escapeHTML(placeholder)}" class="truck-item-partner w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-navy-800">
+        </div>
+        <div class="sm:col-span-5">
+          <select required class="truck-item-select w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm font-medium text-slate-800 focus:outline-none focus:border-navy-800">
+            ${buildInventoryOptionsHTML(selectedDocId)}
+          </select>
+        </div>
+        <div class="sm:col-span-2">
+          <input type="number" required min="1" value="${qty}" placeholder="Qtd" class="truck-item-qty w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-sm focus:outline-none focus:border-navy-800">
+        </div>
+        <div class="sm:col-span-1 flex justify-end">
+          <button type="button" onclick="removeTruckItemRow(this)" title="Remover item" class="p-2 text-slate-400 hover:text-rose-600 rounded-lg transition cursor-pointer">
+            <i data-lucide="x-circle" class="w-4 h-4"></i>
           </button>
         </div>
       `;
+
       container.appendChild(row);
+      refreshAllTruckItemSelects();
       lucide.createIcons();
     }
 
     function removeTruckItemRow(btn) {
       const container = document.getElementById('truck-items-container');
-      if (container.querySelectorAll('.truck-item-row').length <= 1) {
-        showToast('O caminhão precisa ter pelo menos 1 item.', 'error');
+      const rows = container.querySelectorAll('.truck-item-row');
+      if (rows.length <= 1) {
+        showToast('O caminhão precisa ter pelo menos 1 item.', true);
         return;
       }
       btn.closest('.truck-item-row').remove();
     }
 
-    function resetTruckItemRows() {
-      const container = document.getElementById('truck-items-container');
-      container.innerHTML = '';
-      addTruckItemRow();
-    }
-
     // =========================================================================
-    // SALVAR CAMINHÃO COM runTransaction (SUBTRAI EXPEDIÇÃO / SOMA RECEBIMENTO)
+    // AÇÕES DE CAMINHÕES (TRANSAÇÃO ATÔMICA NO BANCO ÚNICO galpaoemballerge)
     // =========================================================================
     async function addTruck(e) {
       e.preventDefault();
-      const date = document.getElementById('end-date').value || getTodayISO();
-      const type = document.getElementById('truck-type').value;
-      const plate = document.getElementById('truck-plate').value.trim().toUpperCase();
-      const driver = document.getElementById('truck-driver').value.trim();
-      const status = document.getElementById('truck-status').value || 'Aguardando';
-
-      const rows = document.querySelectorAll('#truck-items-container .truck-item-row');
-      const items = [];
-      rows.forEach(row => {
-        const partner = row.querySelector('.truck-item-partner').value.trim();
-        const name = row.querySelector('.truck-item-name').value.trim();
-        const qty = Number(row.querySelector('.truck-item-qty').value);
-        if (partner && name && qty > 0) {
-          items.push({ partner, item: name, qty });
-        }
-      });
-
-      if (!plate || !driver || items.length === 0) {
-        showToast('Preencha placa, motorista e ao menos um item completo.', 'error');
+      if (state.inventory.length === 0) {
+        showToast('Cadastre os itens no Inventário antes de registrar o caminhão.', true);
+        switchTab('inventory');
         return;
       }
 
-      const requiredByItem = new Map();
-      items.forEach(it => {
-        const key = it.item.toLowerCase();
-        requiredByItem.set(key, {
-          name: it.item,
-          qty: (requiredByItem.get(key)?.qty || 0) + it.qty
-        });
-      });
+      const startDate = document.getElementById('start-date').value || getTodayISO();
+      const endDate = document.getElementById('end-date').value || startDate;
+      const type = document.getElementById('truck-type').value;
+      const plate = document.getElementById('truck-plate').value.trim().toUpperCase();
+      const driver = document.getElementById('truck-driver').value.trim();
+      const status = document.getElementById('truck-status').value;
 
-      const invTargets = [];
-      for (const [key, req] of requiredByItem.entries()) {
-        const matchingDocs = state.inventory.filter(inv => (inv.item || '').trim().toLowerCase() === key);
-        const totalAvailable = matchingDocs.reduce((sum, d) => sum + (Number(d.qty) || 0), 0);
+      const rowEls = document.querySelectorAll('#truck-items-container .truck-item-row');
+      const items = [];
+      const qtyByDocId = {};
 
-        if (type === 'Expedição' && req.qty > totalAvailable) {
-          showToast(`Saldo insuficiente de "${req.name}" (Saldo: ${totalAvailable.toLocaleString('pt-BR')} un.).`, 'error');
+      for (const row of rowEls) {
+        const partnerName = row.querySelector('.truck-item-partner').value.trim();
+        const selectedDocId = row.querySelector('.truck-item-select').value;
+        const itemQty = parseInt(row.querySelector('.truck-item-qty').value, 10) || 0;
+
+        if (!partnerName) {
+          showToast(type === 'Recebimento' ? 'Informe o fornecedor em todas as linhas.' : 'Informe o cliente em todas as linhas.', true);
           return;
         }
-        invTargets.push({ key, req, matchingDocs });
+        if (!selectedDocId || itemQty <= 0) {
+          showToast('Selecione o item e informe uma quantidade maior que zero.', true);
+          return;
+        }
+
+        const invRecord = state.inventory.find(i => i.docId === selectedDocId);
+        if (!invRecord) {
+          showToast('Item selecionado não encontrado no inventário.', true);
+          return;
+        }
+
+        items.push({
+          inventoryDocId: invRecord.docId,
+          partner: partnerName,
+          item: invRecord.item,
+          qty: itemQty
+        });
+
+        qtyByDocId[invRecord.docId] = (qtyByDocId[invRecord.docId] || 0) + itemQty;
       }
 
-      const saveBtn = document.getElementById('btn-save-truck');
-      saveBtn.disabled = true;
-      saveBtn.classList.add('opacity-60');
-      setCloudStatus('syncing', 'Gravando no galpaoemballerge...');
+      const btn = document.getElementById('btn-submit-truck');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
 
       try {
-        await runTransaction(db, async transaction => {
-          const plan = [];
-          for (const target of invTargets) {
-            const snapshots = [];
-            for (const docMeta of target.matchingDocs) {
-              const ref = doc(db, COL_INVENTORY, docMeta.docId);
-              const snap = await transaction.get(ref);
-              if (snap.exists()) {
-                snapshots.push({ ref, data: snap.data() });
-              }
-            }
+        await runTransaction(db, async (transaction) => {
+          const invSnapshots = {};
 
-            if (type === 'Expedição') {
-              const liveTotal = snapshots.reduce((s, x) => s + (Number(x.data.qty) || 0), 0);
-              if (target.req.qty > liveTotal) {
-                throw new Error(`Saldo insuficiente de "${target.req.name}" (Disponível: ${liveTotal.toLocaleString('pt-BR')} un.).`);
-              }
+          for (const docId of Object.keys(qtyByDocId)) {
+            const invRef = doc(db, "emballerge_inventory", docId);
+            const snap = await transaction.get(invRef);
+            if (!snap.exists()) {
+              throw new Error('Um dos itens selecionados foi removido do inventário.');
             }
-            plan.push({ target, snapshots });
+            const currentQty = Number(snap.data().qty) || 0;
+            const requestedQty = qtyByDocId[docId];
+
+            if (type === 'Expedição' && requestedQty > currentQty) {
+              throw new Error(`Estoque insuficiente para "${snap.data().item}". Disponível: ${currentQty} un.`);
+            }
+            invSnapshots[docId] = { ref: invRef, currentQty, requestedQty };
           }
 
-          for (const entry of plan) {
-            if (type === 'Expedição') {
-              let remaining = entry.target.req.qty;
-              for (const snapObj of entry.snapshots) {
-                if (remaining <= 0) break;
-                const currentQty = Number(snapObj.data.qty) || 0;
-                const deduct = Math.min(currentQty, remaining);
-                transaction.update(snapObj.ref, {
-                  qty: currentQty - deduct,
-                  updatedAt: Date.now()
-                });
-                remaining -= deduct;
-              }
-            } else {
-              if (entry.snapshots.length > 0) {
-                const primary = entry.snapshots[0];
-                transaction.update(primary.ref, {
-                  qty: (Number(primary.data.qty) || 0) + entry.target.req.qty,
-                  updatedAt: Date.now()
-                });
-              } else {
-                const newInvRef = doc(collection(db, COL_INVENTORY));
-                transaction.set(newInvRef, {
-                  date,
-                  item: entry.target.req.name,
-                  qty: entry.target.req.qty,
-                  updatedAt: Date.now()
-                });
-              }
-            }
+          for (const docId of Object.keys(invSnapshots)) {
+            const { ref, currentQty, requestedQty } = invSnapshots[docId];
+            const newQty = type === 'Expedição'
+              ? currentQty - requestedQty
+              : currentQty + requestedQty;
+
+            transaction.update(ref, {
+              qty: newQty,
+              updatedAt: serverTimestamp()
+            });
           }
 
-          const newTruckRef = doc(collection(db, COL_TRUCKS));
+          const newTruckRef = doc(trucksCol);
           transaction.set(newTruckRef, {
-            date,
+            date: endDate,
             type,
             plate,
             driver,
             items,
             status,
-            createdAt: Date.now()
+            createdAt: serverTimestamp()
           });
         });
 
-        document.getElementById('truck-plate').value = '';
-        document.getElementById('truck-driver').value = '';
-        document.getElementById('truck-status').value = 'Aguardando';
-        resetTruckItemRows();
-        setCloudStatus('online', 'galpaoemballerge • Online');
-
-        const stockMsg = type === 'Expedição' ? ' Saldo subtraído do inventário!' : ' Saldo somado ao inventário!';
-        showToast(`Caminhão ${plate} (${type}) salvo!${stockMsg}`);
+        document.getElementById('truck-form').reset();
+        document.getElementById('truck-items-container').innerHTML = '';
+        addTruckItemRow();
+        showToast(
+          type === 'Expedição'
+            ? 'Expedição registrada no Firebase e quantidades subtraídas!'
+            : 'Recebimento registrado no Firebase e quantidades somadas!'
+        );
       } catch (err) {
-        console.error('Erro na transação de caminhão:', err);
-        if (err.code === 'permission-denied') {
-          setCloudStatus('offline', 'Permissão Negada', err);
-          openDiagnosticModal();
-        } else {
-          setCloudStatus('online', 'galpaoemballerge • Online');
-          showToast(err.message || 'Erro ao salvar caminhão.', 'error');
-        }
+        console.error('Erro ao registrar caminhão:', err);
+        showToast(err.message || 'Erro ao salvar caminhão no Firebase.', true);
       } finally {
-        saveBtn.disabled = false;
-        saveBtn.classList.remove('opacity-60');
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
       }
     }
 
     async function cycleTruckStatus(docId) {
-      const order = ['Aguardando', 'Em Doca', 'Concluído'];
       const truck = state.trucks.find(t => t.docId === docId);
       if (!truck) return;
-      const nextIdx = (order.indexOf(truck.status) + 1) % order.length;
-      const nextStatus = order[nextIdx];
+      const order = ['Na Doca', 'Em Conferência', 'Concluído'];
+      const nextStatus = order[(order.indexOf(truck.status) + 1) % order.length];
 
       try {
-        setCloudStatus('syncing', 'Atualizando status...');
-        await updateDoc(doc(db, COL_TRUCKS, docId), { status: nextStatus });
-        setCloudStatus('online', 'galpaoemballerge • Online');
+        await updateDoc(doc(db, "emballerge_trucks", docId), {
+          status: nextStatus,
+          updatedAt: serverTimestamp()
+        });
+        showToast(`Status alterado para: ${nextStatus}`);
       } catch (err) {
         console.error('Erro ao atualizar status:', err);
-        setCloudStatus('offline', 'Erro de sincronia', err);
-        showToast('Erro ao atualizar status.', 'error');
+        showToast('Erro ao atualizar status no Firebase.', true);
       }
     }
 
@@ -940,24 +1050,27 @@ service cloud.firestore {
       const truck = state.trucks.find(t => t.docId === docId);
       if (!truck) return;
 
-      const isExp = truck.type === 'Expedição';
+      const revertHint = truck.type === 'Expedição'
+        ? 'Deseja devolver as quantidades deste caminhão para o estoque do inventário antes de excluir?'
+        : 'Deseja subtrair do estoque as quantidades recebidas neste caminhão antes de excluir?';
+
       openConfirmModal({
-        title: `Excluir caminhão ${truck.plate}?`,
-        message: `Operação: ${truck.type}. Deseja estornar as quantidades ao inventário ao excluir este registro ou apenas excluir o registro?`,
+        title: `Excluir Caminhão ${truck.plate}`,
+        text: revertHint,
         buttons: [
           {
-            label: 'Cancelar',
-            className: 'px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition'
+            label: 'Excluir e Estornar Estoque',
+            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-navy-900 text-gold-400 hover:bg-navy-800 transition cursor-pointer',
+            onClick: () => executeDeleteTruck(truck, true)
           },
           {
             label: 'Apenas Excluir Registro',
-            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-100 text-rose-700 hover:bg-rose-200 transition',
+            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer',
             onClick: () => executeDeleteTruck(truck, false)
           },
           {
-            label: isExp ? 'Excluir e Estornar ao Inventário' : 'Excluir e Estornar Entrada',
-            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-navy-900 text-gold-400 hover:bg-navy-800 transition',
-            onClick: () => executeDeleteTruck(truck, true)
+            label: 'Cancelar',
+            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer'
           }
         ]
       });
@@ -965,175 +1078,198 @@ service cloud.firestore {
 
     async function executeDeleteTruck(truck, revertStock) {
       try {
-        setCloudStatus('syncing', 'Excluindo caminhão...');
-        const batch = writeBatch(db);
-        batch.delete(doc(db, COL_TRUCKS, truck.docId));
+        await runTransaction(db, async (transaction) => {
+          if (revertStock && Array.isArray(truck.items)) {
+            const deltaByDocId = {};
+            for (const it of truck.items) {
+              if (!it.inventoryDocId) continue;
+              const qty = Number(it.qty) || 0;
+              const delta = truck.type === 'Expedição' ? qty : -qty;
+              deltaByDocId[it.inventoryDocId] = (deltaByDocId[it.inventoryDocId] || 0) + delta;
+            }
 
-        if (revertStock && Array.isArray(truck.items)) {
-          const deltaByItem = new Map();
-          truck.items.forEach(it => {
-            const key = (it.item || '').trim().toLowerCase();
-            if (!key) return;
-            const qty = Number(it.qty) || 0;
-            const delta = truck.type === 'Expedição' ? qty : -qty;
-            deltaByItem.set(key, {
-              name: it.item,
-              delta: (deltaByItem.get(key)?.delta || 0) + delta
-            });
-          });
+            const updates = [];
+            for (const docId of Object.keys(deltaByDocId)) {
+              const invRef = doc(db, "emballerge_inventory", docId);
+              const snap = await transaction.get(invRef);
+              if (snap.exists()) {
+                const currentQty = Number(snap.data().qty) || 0;
+                const updatedQty = Math.max(0, currentQty + deltaByDocId[docId]);
+                updates.push({ ref: invRef, qty: updatedQty });
+              }
+            }
 
-          for (const [key, info] of deltaByItem.entries()) {
-            const invDoc = state.inventory.find(i => (i.item || '').trim().toLowerCase() === key);
-            if (invDoc) {
-              const ref = doc(db, COL_INVENTORY, invDoc.docId);
-              const nextQty = Math.max(0, (Number(invDoc.qty) || 0) + info.delta);
-              batch.update(ref, { qty: nextQty, updatedAt: Date.now() });
-            } else if (info.delta > 0) {
-              const newRef = doc(collection(db, COL_INVENTORY));
-              batch.set(newRef, {
-                date: truck.date || getTodayISO(),
-                item: info.name,
-                qty: info.delta,
-                updatedAt: Date.now()
-              });
+            for (const up of updates) {
+              transaction.update(up.ref, { qty: up.qty, updatedAt: serverTimestamp() });
             }
           }
-        }
 
-        await batch.commit();
-        setCloudStatus('online', 'galpaoemballerge • Online');
-        showToast(revertStock ? 'Caminhão excluído e quantidades estornadas!' : 'Registro de caminhão excluído.');
+          transaction.delete(doc(db, "emballerge_trucks", truck.docId));
+        });
+
+        showToast(revertStock ? 'Registro excluído e estoque estornado!' : 'Registro de caminhão excluído!');
       } catch (err) {
         console.error('Erro ao excluir caminhão:', err);
-        setCloudStatus('offline', 'Erro ao excluir', err);
-        showToast('Erro ao excluir caminhão.', 'error');
+        showToast('Erro ao excluir registro no Firebase.', true);
       }
     }
 
     // =========================================================================
-    // INVENTÁRIO SIMPLES (ITEM E QUANTIDADE)
+    // AÇÕES DE INVENTÁRIO (BANCO ÚNICO galpaoemballerge)
     // =========================================================================
     async function addOrUpdateInventory(e) {
       e.preventDefault();
-      const date = document.getElementById('end-date').value || getTodayISO();
-      const itemName = document.getElementById('inv-item-name').value.trim();
-      const qty = Number(document.getElementById('inv-item-qty').value);
+      const itemName = document.getElementById('inv-item').value.trim();
+      const qty = parseInt(document.getElementById('inv-qty').value, 10);
 
       if (!itemName || isNaN(qty) || qty < 0) return;
 
-      const existing = state.inventory.find(
-        i => (i.item || '').trim().toLowerCase() === itemName.toLowerCase()
-      );
+      const btn = document.getElementById('btn-submit-inv');
+      btn.disabled = true;
 
       try {
-        setCloudStatus('syncing', 'Salvando inventário...');
+        const existing = state.inventory.find(
+          i => (i.item || '').toLowerCase() === itemName.toLowerCase()
+        );
+
         if (existing) {
-          await updateDoc(doc(db, COL_INVENTORY, existing.docId), {
+          await updateDoc(doc(db, "emballerge_inventory", existing.docId), {
             item: itemName,
             qty,
-            date,
-            updatedAt: Date.now()
+            updatedAt: serverTimestamp()
           });
-          showToast('Item atualizado no inventário!');
+          showToast('Quantidade atualizada no inventário!');
         } else {
-          await addDoc(collection(db, COL_INVENTORY), {
-            date,
+          await addDoc(inventoryCol, {
             item: itemName,
             qty,
-            updatedAt: Date.now()
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
           });
           showToast('Item adicionado ao inventário!');
         }
 
-        document.getElementById('inv-item-name').value = '';
-        document.getElementById('inv-item-qty').value = '';
-        setCloudStatus('online', 'galpaoemballerge • Online');
+        document.getElementById('inventory-form').reset();
       } catch (err) {
-        console.error('Erro ao salvar inventário:', err);
-        setCloudStatus('offline', 'Erro ao salvar', err);
-        if (err.code === 'permission-denied') {
-          openDiagnosticModal();
-        } else {
-          showToast('Erro ao salvar item no inventário.', 'error');
-        }
+        console.error('Erro ao salvar no inventário:', err);
+        showToast('Erro ao salvar no Firebase. Verifique as regras.', true);
+      } finally {
+        btn.disabled = false;
       }
     }
 
     function editInvItem(docId) {
-      const record = state.inventory.find(i => i.docId === docId);
-      if (!record) return;
-      document.getElementById('inv-item-name').value = record.item;
-      document.getElementById('inv-item-qty').value = record.qty;
-      document.getElementById('inv-item-qty').focus();
-      showToast(`Editando "${record.item}". Ajuste e clique em Salvar.`);
+      const item = state.inventory.find(i => i.docId === docId);
+      if (!item) return;
+      document.getElementById('inv-item').value = item.item;
+      document.getElementById('inv-qty').value = item.qty;
+      document.getElementById('inv-qty').focus();
+      showToast(`Editando "${item.item}". Ajuste a quantidade e clique em Salvar.`);
     }
 
     async function adjustInvQty(docId, delta) {
-      const record = state.inventory.find(i => i.docId === docId);
-      if (!record) return;
-      const nextQty = Math.max(0, (Number(record.qty) || 0) + delta);
+      const item = state.inventory.find(i => i.docId === docId);
+      if (!item) return;
+      const newQty = Math.max(0, (Number(item.qty) || 0) + delta);
 
       try {
-        setCloudStatus('syncing', 'Ajustando saldo...');
-        await updateDoc(doc(db, COL_INVENTORY, docId), {
-          qty: nextQty,
-          updatedAt: Date.now()
+        await updateDoc(doc(db, "emballerge_inventory", docId), {
+          qty: newQty,
+          updatedAt: serverTimestamp()
         });
-        setCloudStatus('online', 'galpaoemballerge • Online');
       } catch (err) {
         console.error('Erro ao ajustar saldo:', err);
-        setCloudStatus('offline', 'Erro de sincronia', err);
-        showToast('Erro ao ajustar quantidade.', 'error');
+        showToast('Erro ao atualizar saldo no Firebase.', true);
       }
     }
 
     function deleteInvItem(docId) {
-      const record = state.inventory.find(i => i.docId === docId);
-      if (!record) return;
+      const item = state.inventory.find(i => i.docId === docId);
+      if (!item) return;
 
       openConfirmModal({
         title: 'Excluir Item do Inventário',
-        message: `Deseja remover "${record.item}" (${Number(record.qty).toLocaleString('pt-BR')} un.) do inventário?`,
+        text: `Tem certeza que deseja remover "${item.item}" do inventário?`,
         buttons: [
           {
-            label: 'Cancelar',
-            className: 'px-3.5 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100 transition'
-          },
-          {
-            label: 'Excluir Item',
-            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition',
+            label: 'Sim, Excluir',
+            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer',
             onClick: async () => {
               try {
-                setCloudStatus('syncing', 'Excluindo item...');
-                await deleteDoc(doc(db, COL_INVENTORY, docId));
-                setCloudStatus('online', 'galpaoemballerge • Online');
-                showToast('Item excluído do inventário.');
+                await deleteDoc(doc(db, "emballerge_inventory", docId));
+                showToast('Item removido do inventário.');
               } catch (err) {
                 console.error('Erro ao excluir item:', err);
-                setCloudStatus('offline', 'Erro ao excluir', err);
-                showToast('Erro ao excluir item.', 'error');
+                showToast('Erro ao remover item no Firebase.', true);
               }
             }
+          },
+          {
+            label: 'Cancelar',
+            className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer'
           }
         ]
       });
     }
 
+    async function seedDefaultInventory() {
+      const defaults = [
+        { item: 'Caixa Papelão Onda Simples 30x20x15', qty: 1200 },
+        { item: 'Caixa Papelão Onda Dupla 40x30x25', qty: 850 },
+        { item: 'Caixa Papelão Reforçada 60x40x40', qty: 420 },
+        { item: 'Chapa Papelão Ondulado 120x100', qty: 300 }
+      ];
+
+      try {
+        let added = 0;
+        for (const def of defaults) {
+          const exists = state.inventory.some(i => (i.item || '').toLowerCase() === def.item.toLowerCase());
+          if (!exists) {
+            await addDoc(inventoryCol, {
+              item: def.item,
+              qty: def.qty,
+              createdAt: serverTimestamp(),
+              updatedAt: serverTimestamp()
+            });
+            added++;
+          }
+        }
+        showToast(added > 0 ? `${added} modelo(s) adicionados ao Firebase!` : 'Os modelos iniciais já estão cadastrados.');
+      } catch (err) {
+        console.error('Erro ao popular modelos:', err);
+        showToast('Erro ao salvar modelos no Firebase.', true);
+      }
+    }
+
     // =========================================================================
-    // RENDERIZAÇÃO DE CARDS E TABELAS
+    // RENDERIZAÇÃO NA TELA
     // =========================================================================
+    function escapeHTML(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
     function renderAll() {
       const startDate = document.getElementById('start-date').value || getTodayISO();
       const endDate = document.getElementById('end-date').value || startDate;
+      const opFilter = document.getElementById('filter-operation')?.value || 'Todos';
       const periodBR = formatPeriodBR(startDate, endDate);
 
       document.getElementById('label-date-trucks').textContent = periodBR;
+      const opLabelMap = { Todos: 'Todos', Recebimento: 'Recebidos', Expedição: 'Expedidos' };
+      document.getElementById('label-filter-op').textContent = opLabelMap[opFilter] || 'Todos';
 
-      const dayTrucks = state.trucks.filter(t => isDateInRange(t.date, startDate, endDate));
+      const periodTrucks = state.trucks.filter(t => isDateInRange(t.date, startDate, endDate));
+      const dayTrucks = opFilter === 'Todos'
+        ? periodTrucks
+        : periodTrucks.filter(t => t.type === opFilter);
       const allInventory = state.inventory;
 
-      const recCount = dayTrucks.filter(t => t.type === 'Recebimento').length;
-      const expCount = dayTrucks.filter(t => t.type === 'Expedição').length;
+      const recCount = periodTrucks.filter(t => t.type === 'Recebimento').length;
+      const expCount = periodTrucks.filter(t => t.type === 'Expedição').length;
       const totalInvQty = allInventory.reduce((acc, item) => acc + (Number(item.qty) || 0), 0);
 
       document.getElementById('stat-rec').textContent = recCount;
@@ -1147,52 +1283,51 @@ service cloud.firestore {
       if (!isTrucksLoaded) {
         trucksBody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400 text-xs sm:text-sm">Carregando registros do Firebase galpaoemballerge...</td></tr>`;
       } else if (dayTrucks.length === 0) {
-        trucksBody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400 text-xs sm:text-sm">Nenhum caminhão registrado no período de ${escapeHTML(periodBR)}.</td></tr>`;
+        const filterSuffix = opFilter !== 'Todos' ? ` (${opLabelMap[opFilter]})` : '';
+        trucksBody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400 text-xs sm:text-sm">Nenhum caminhão registrado no período de ${escapeHTML(periodBR)}${filterSuffix}.</td></tr>`;
       } else {
         trucksBody.innerHTML = dayTrucks.map(t => {
           const isRec = t.type === 'Recebimento';
-          const statusClass = t.status === 'Concluído'
-            ? 'bg-emerald-100 text-emerald-700'
-            : t.status === 'Em Doca'
-            ? 'bg-amber-100 text-amber-800'
-            : 'bg-slate-200 text-slate-700';
+          const opBadge = isRec
+            ? `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-navy-900/10 text-navy-900">Recebimento</span>`
+            : `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-xs font-bold bg-emerald-50 text-emerald-700">Expedição</span>`;
+
+          let statusBadge = '';
+          if (t.status === 'Concluído') {
+            statusBadge = `<button type="button" onclick="cycleTruckStatus('${t.docId}')" title="Clique para alterar status" class="px-2.5 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 hover:opacity-80 cursor-pointer">Concluído</button>`;
+          } else if (t.status === 'Em Conferência') {
+            statusBadge = `<button type="button" onclick="cycleTruckStatus('${t.docId}')" title="Clique para alterar status" class="px-2.5 py-1 rounded-full text-xs font-bold bg-amber-100 text-amber-800 hover:opacity-80 cursor-pointer">Em Conferência</button>`;
+          } else {
+            statusBadge = `<button type="button" onclick="cycleTruckStatus('${t.docId}')" title="Clique para alterar status" class="px-2.5 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700 hover:opacity-80 cursor-pointer">Na Doca</button>`;
+          }
 
           const itemsList = Array.isArray(t.items) ? t.items : [];
           const totalQty = itemsList.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+
           const itemsHtml = itemsList.map(it => {
-            const partnerName = it.partner || t.partner || '';
+            const partnerLabel = it.partner || t.partner || '';
             return `
-              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs py-1">
-                <div>
-                  ${partnerName ? `<span class="inline-block bg-navy-900/5 text-navy-900 border border-navy-900/10 font-bold px-1.5 py-0.5 rounded mr-1.5">${escapeHTML(partnerName)}</span>` : ''}
-                  <span class="font-medium text-slate-800">${escapeHTML(it.item)}</span>
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs py-0.5">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  ${partnerLabel ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-navy-900/10 text-navy-900 font-bold text-[11px]">${escapeHTML(partnerLabel)}</span>` : ''}
+                  <span class="text-slate-700 font-medium">${escapeHTML(it.item)}</span>
                 </div>
-                <span class="font-semibold text-slate-600 whitespace-nowrap">${Number(it.qty).toLocaleString('pt-BR')} un.</span>
+                <span class="font-bold text-slate-800 shrink-0">${Number(it.qty).toLocaleString('pt-BR')} un.</span>
               </div>
             `;
           }).join('');
 
           return `
             <tr class="hover:bg-slate-50 align-top">
-              <td class="py-3 px-4 text-xs text-slate-500 font-medium whitespace-nowrap">${formatDateBR(t.date)}</td>
-              <td class="py-3 px-4 whitespace-nowrap">
-                <span class="px-2 py-0.5 rounded-md text-[11px] font-bold ${isRec ? 'bg-blue-100 text-blue-700' : 'bg-emerald-100 text-emerald-700'}">
-                  ${escapeHTML(t.type)}
-                </span>
-              </td>
-              <td class="py-3 px-4 font-bold text-slate-900 whitespace-nowrap">${escapeHTML(t.plate)}</td>
-              <td class="py-3 px-4 text-slate-600">${escapeHTML(t.driver)}</td>
-              <td class="py-3 px-4 min-w-[230px]">
-                <div class="divide-y divide-slate-100">${itemsHtml}</div>
-              </td>
-              <td class="py-3 px-4 text-right font-extrabold text-slate-900 whitespace-nowrap">${totalQty.toLocaleString('pt-BR')}</td>
-              <td class="py-3 px-4 text-center whitespace-nowrap">
-                <button type="button" onclick="cycleTruckStatus('${t.docId}')" title="Clique para alternar o status" class="px-2.5 py-1 rounded-full text-[11px] font-bold ${statusClass} hover:opacity-80 transition cursor-pointer">
-                  ${escapeHTML(t.status)}
-                </button>
-              </td>
-              <td class="py-3 px-4 text-center">
-                <button type="button" onclick="deleteTruck('${t.docId}')" title="Excluir caminhão" class="text-slate-400 hover:text-rose-600 p-1 transition cursor-pointer">
+              <td class="py-3 px-3.5 text-xs font-semibold text-slate-500 whitespace-nowrap">${formatDateBR(t.date)}</td>
+              <td class="py-3 px-3.5">${opBadge}</td>
+              <td class="py-3 px-3.5 font-extrabold text-slate-900 whitespace-nowrap">${escapeHTML(t.plate)}</td>
+              <td class="py-3 px-3.5 text-slate-600">${escapeHTML(t.driver)}</td>
+              <td class="py-3 px-3.5 min-w-[240px] divide-y divide-slate-100">${itemsHtml}</td>
+              <td class="py-3 px-3.5 text-right font-extrabold text-slate-900 whitespace-nowrap">${totalQty.toLocaleString('pt-BR')}</td>
+              <td class="py-3 px-3.5 whitespace-nowrap">${statusBadge}</td>
+              <td class="py-3 px-3.5 text-center">
+                <button type="button" onclick="deleteTruck('${t.docId}')" title="Excluir registro" class="text-slate-400 hover:text-rose-600 p-1 transition cursor-pointer">
                   <i data-lucide="trash-2" class="w-4 h-4 inline"></i>
                 </button>
               </td>
@@ -1206,16 +1341,19 @@ service cloud.firestore {
         ? allInventory.filter(item => (item.item || '').toLowerCase().includes(invSearch))
         : allInventory;
 
+      const isReadOnlyInv = accessMode === 'inventory_only';
+      const invColspan = isReadOnlyInv ? 2 : 4;
       const invBody = document.getElementById('inventory-table-body');
       if (!isInventoryLoaded) {
-        invBody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 text-xs sm:text-sm">Carregando inventário do Firebase galpaoemballerge...</td></tr>`;
+        invBody.innerHTML = `<tr><td colspan="${invColspan}" class="py-8 text-center text-slate-400 text-xs sm:text-sm">Carregando inventário do Firebase galpaoemballerge...</td></tr>`;
       } else if (filteredInventory.length === 0) {
-        invBody.innerHTML = `<tr><td colspan="4" class="py-8 text-center text-slate-400 text-xs sm:text-sm">${invSearch ? 'Nenhum item encontrado na busca.' : 'Nenhum item no inventário. Cadastre acima ou clique em "Carregar Itens Padrão".'}</td></tr>`;
+        invBody.innerHTML = `<tr><td colspan="${invColspan}" class="py-8 text-center text-slate-400 text-xs sm:text-sm">${invSearch ? 'Nenhum item encontrado na busca.' : 'Nenhum item no inventário.'}</td></tr>`;
       } else {
         invBody.innerHTML = filteredInventory.map(item => `
           <tr class="hover:bg-slate-50">
             <td class="py-3 px-4 font-semibold text-slate-800">${escapeHTML(item.item)}</td>
             <td class="py-3 px-4 text-right font-extrabold text-slate-900">${Number(item.qty).toLocaleString('pt-BR')}</td>
+            ${isReadOnlyInv ? '' : `
             <td class="py-3 px-4 text-center">
               <div class="inline-flex items-center gap-1">
                 <button type="button" onclick="adjustInvQty('${item.docId}', -10)" class="px-2 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs transition cursor-pointer">-10</button>
@@ -1230,6 +1368,7 @@ service cloud.firestore {
                 <i data-lucide="trash-2" class="w-4 h-4 inline"></i>
               </button>
             </td>
+            `}
           </tr>
         `).join('');
       }
@@ -1238,7 +1377,7 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // RELATÓRIO PDF FORMATADO EM A4 (186mm DE LARGURA ÚTIL)
+    // RELATÓRIO PDF FORMATADO EM A4 (186mm DE LARGURA ÚTIL + LOGO FIEL)
     // =========================================================================
     function generatePDFReport() {
       const { jsPDF } = window.jspdf;
@@ -1246,9 +1385,14 @@ service cloud.firestore {
 
       const startDate = document.getElementById('start-date').value || getTodayISO();
       const endDate = document.getElementById('end-date').value || startDate;
+      const opFilter = document.getElementById('filter-operation')?.value || 'Todos';
       const periodBR = formatPeriodBR(startDate, endDate);
+      const isInvOnly = accessMode === 'inventory_only';
 
-      const dayTrucks = state.trucks.filter(t => isDateInRange(t.date, startDate, endDate));
+      const periodTrucks = state.trucks.filter(t => isDateInRange(t.date, startDate, endDate));
+      const dayTrucks = opFilter === 'Todos'
+        ? periodTrucks
+        : periodTrucks.filter(t => t.type === opFilter);
       const currentInventory = state.inventory;
 
       const pageWidth = docPdf.internal.pageSize.getWidth(); // 210mm
@@ -1256,71 +1400,63 @@ service cloud.firestore {
       const margin = 12;
       const contentWidth = pageWidth - margin * 2; // 186mm
 
-      // Cabeçalho institucional Azul-Marinho Profundo (#0B192C)
+      // Cabeçalho Azul-Marinho Institucional
       docPdf.setFillColor(11, 25, 44);
       docPdf.rect(0, 0, pageWidth, 27, 'F');
 
-      // Emblema geométrico dourado idêntico ao SVG da tela inicial
-      docPdf.setDrawColor(223, 192, 104);
-      docPdf.setLineWidth(0.75);
-      docPdf.setLineCap('butt');
-      docPdf.setLineJoin('miter');
-
-      const cx = margin + 6.5;
-      const cy = 13.5;
-      const scale = 0.145;
+      // Logotipo Vetorial Dourado idêntico ao SVG da tela inicial
+      const logoCx = margin + 7;
+      const logoCy = 13.5;
+      const s = 0.145;
       const cos45 = Math.SQRT1_2;
       const sin45 = Math.SQRT1_2;
 
-      // Função auxiliar que aplica exatamente transform="translate(50 50) rotate(45) translate(-34 -34)"
-      const mapLogoPt = (x, y) => {
-        const dx = x - 34;
-        const dy = y - 34;
-        const rx = dx * cos45 - dy * sin45;
-        const ry = dx * sin45 + dy * cos45;
-        return [cx + rx * scale, cy + ry * scale];
-      };
+      function mapLogoPt(lx, ly) {
+        const dx = (lx - 34) * s;
+        const dy = (ly - 34) * s;
+        return [
+          logoCx + dx * cos45 - dy * sin45,
+          logoCy + dx * sin45 + dy * cos45
+        ];
+      }
 
-      const drawLogoPolyline = (pts, closed = false) => {
-        const mapped = pts.map(([x, y]) => mapLogoPt(x, y));
-        for (let i = 0; i < mapped.length - 1; i++) {
-          docPdf.line(mapped[i][0], mapped[i][1], mapped[i + 1][0], mapped[i + 1][1]);
+      function drawLogoPolyline(points) {
+        for (let i = 0; i < points.length - 1; i++) {
+          const [x1, y1] = mapLogoPt(points[i][0], points[i][1]);
+          const [x2, y2] = mapLogoPt(points[i + 1][0], points[i + 1][1]);
+          docPdf.line(x1, y1, x2, y2);
         }
-        if (closed && mapped.length > 2) {
-          const last = mapped[mapped.length - 1];
-          docPdf.line(last[0], last[1], mapped[0][0], mapped[0][1]);
-        }
-      };
+      }
 
-      // <path d="M 4 4 H 64 V 64 H 4 V 18" />
+      docPdf.setDrawColor(223, 192, 104);
+      docPdf.setLineWidth(0.75);
       drawLogoPolyline([[4, 4], [64, 4], [64, 64], [4, 64], [4, 18]]);
-      // <path d="M 16 4 V 52 H 52 V 16 H 16" />
       drawLogoPolyline([[16, 4], [16, 52], [52, 52], [52, 16], [16, 16]]);
-      // <path d="M 28 28 H 40 V 40 H 28 Z" />
-      drawLogoPolyline([[28, 28], [40, 28], [40, 40], [28, 40]], true);
-      // <line x1="40" y1="28" x2="52" y2="28" />
+      drawLogoPolyline([[28, 28], [40, 28], [40, 40], [28, 40], [28, 28]]);
       drawLogoPolyline([[40, 28], [52, 28]]);
-      // <line x1="28" y1="40" x2="28" y2="52" />
       drawLogoPolyline([[28, 40], [28, 52]]);
 
-      // Título e subtítulo em dourado/claro
+      // Título em Dourado
       docPdf.setTextColor(223, 192, 104);
       docPdf.setFont('helvetica', 'bold');
       docPdf.setFontSize(14);
-      docPdf.text('CD EMBALLERGE — RELATÓRIO LOGÍSTICO', margin + 17, 11.5);
+      docPdf.text('CD EMBALLERGE - RELATÓRIO LOGÍSTICO', margin + 17, 13);
 
       docPdf.setTextColor(226, 232, 240);
       docPdf.setFont('helvetica', 'normal');
       docPdf.setFontSize(9.5);
-      docPdf.text(`Período: ${periodBR}   |   Caixas e Chapas de Papelão`, margin + 17, 19.5);
+      const subtitlePdf = isInvOnly
+        ? 'Posição Atual de Inventário   |   Caixas e Chapas de Papelão'
+        : `Período: ${periodBR} (${opFilter === 'Todos' ? 'Todos' : opFilter === 'Recebimento' ? 'Recebidos' : 'Expedidos'})   |   Caixas e Chapas de Papelão`;
+      docPdf.text(subtitlePdf, margin + 17, 19.5);
 
       // Filete dourado
       docPdf.setFillColor(201, 164, 73);
       docPdf.rect(0, 27, pageWidth, 1.2, 'F');
 
       // Caixa de resumo dentro das margens
-      const recCount = dayTrucks.filter(t => t.type === 'Recebimento').length;
-      const expCount = dayTrucks.filter(t => t.type === 'Expedição').length;
+      const recCount = periodTrucks.filter(t => t.type === 'Recebimento').length;
+      const expCount = periodTrucks.filter(t => t.type === 'Expedição').length;
       const totalInv = currentInventory.reduce((sum, i) => sum + (Number(i.qty) || 0), 0);
 
       docPdf.setFillColor(244, 246, 249);
@@ -1330,100 +1466,109 @@ service cloud.firestore {
       docPdf.setTextColor(11, 25, 44);
       docPdf.setFont('helvetica', 'bold');
       docPdf.setFontSize(8.5);
-      docPdf.text(
-        `Resumo:   Recebimentos: ${recCount}   |   Expedições: ${expCount}   |   Total em Estoque: ${totalInv.toLocaleString('pt-BR')} un.`,
-        margin + 3,
-        38.2
-      );
+      const summaryText = isInvOnly
+        ? `Resumo de Inventário:   Itens Cadastrados: ${currentInventory.length}   |   Total em Estoque: ${totalInv.toLocaleString('pt-BR')} un.`
+        : `Resumo:   Recebimentos: ${recCount}   |   Expedições: ${expCount}   |   Total em Estoque: ${totalInv.toLocaleString('pt-BR')} un.`;
+      docPdf.text(summaryText, margin + 3, 38.2);
 
-      // Seção 1: Caminhões
-      docPdf.setFontSize(10);
-      docPdf.setFont('helvetica', 'bold');
-      docPdf.setTextColor(11, 25, 44);
-      docPdf.text('1. Movimentação de Caminhões (Recebimento e Expedição)', margin, 50);
+      let nextY = 50;
 
-      const truckRows = dayTrucks.length > 0
-        ? dayTrucks.map(t => {
-            const itemsList = Array.isArray(t.items) ? t.items : [];
-            const totalQty = itemsList.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
-            const itemsFormatted = itemsList
-              .map(it => {
-                const partnerName = it.partner || t.partner || '';
-                const prefix = partnerName ? `[${partnerName}] ` : '';
-                return `• ${prefix}${it.item}: ${Number(it.qty).toLocaleString('pt-BR')} un.`;
-              })
-              .join('\n');
-            return [
-              formatDateBR(t.date),
-              t.type === 'Recebimento' ? 'Receb.' : 'Exped.',
-              t.plate,
-              t.driver,
-              itemsFormatted,
-              totalQty.toLocaleString('pt-BR'),
-              t.status
-            ];
-          })
-        : [['-', '-', '-', 'Nenhuma movimentação registrada neste período', '-', '-', '-']];
+      if (!isInvOnly) {
+        // Seção 1: Caminhões
+        docPdf.setFontSize(10);
+        docPdf.setFont('helvetica', 'bold');
+        docPdf.setTextColor(11, 25, 44);
+        const filterTitleSuffix = opFilter === 'Todos' ? '' : ` — Somente ${opFilter === 'Recebimento' ? 'Recebidos' : 'Expedidos'}`;
+        docPdf.text(`1. Movimentação de Caminhões${filterTitleSuffix}`, margin, 50);
 
-      docPdf.autoTable({
-        startY: 53,
-        margin: { left: margin, right: margin },
-        tableWidth: contentWidth,
-        head: [['Data', 'Op.', 'Placa', 'Motorista / Transp.', 'Cliente/Fornec. • Material • Qtd', 'Total', 'Status']],
-        body: truckRows,
-        theme: 'grid',
-        headStyles: {
-          fillColor: [11, 25, 44],
-          textColor: [223, 192, 104],
-          fontStyle: 'bold',
-          fontSize: 7.5,
-          cellPadding: 1.8
-        },
-        styles: {
-          fontSize: 7.2,
-          cellPadding: 1.8,
-          valign: 'middle',
-          overflow: 'linebreak'
-        },
-        columnStyles: {
-          0: { cellWidth: 18 },
-          1: { cellWidth: 13 },
-          2: { cellWidth: 17, fontStyle: 'bold' },
-          3: { cellWidth: 28 },
-          4: { cellWidth: 79 },
-          5: { cellWidth: 15, halign: 'right', fontStyle: 'bold' },
-          6: { cellWidth: 16, halign: 'center' }
+        const truckRows = dayTrucks.length > 0
+          ? dayTrucks.map(t => {
+              const itemsList = Array.isArray(t.items) ? t.items : [];
+              const totalQty = itemsList.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
+              const itemsFormatted = itemsList
+                .map(it => {
+                  const partnerName = it.partner || t.partner || '';
+                  const prefix = partnerName ? `[${partnerName}] ` : '';
+                  return `• ${prefix}${it.item}: ${Number(it.qty).toLocaleString('pt-BR')} un.`;
+                })
+                .join('\n');
+              return [
+                formatDateBR(t.date),
+                t.type === 'Recebimento' ? 'Receb.' : 'Exped.',
+                t.plate,
+                t.driver,
+                itemsFormatted,
+                totalQty.toLocaleString('pt-BR'),
+                t.status
+              ];
+            })
+          : [['-', '-', '-', 'Nenhuma movimentação encontrada para o filtro selecionado', '-', '-', '-']];
+
+        docPdf.autoTable({
+          startY: 53,
+          margin: { left: margin, right: margin },
+          tableWidth: contentWidth,
+          head: [['Data', 'Op.', 'Placa', 'Motorista / Transp.', 'Cliente/Fornec. • Material • Qtd', 'Total', 'Status']],
+          body: truckRows,
+          theme: 'grid',
+          headStyles: {
+            fillColor: [11, 25, 44],
+            textColor: [223, 192, 104],
+            fontStyle: 'bold',
+            fontSize: 7.5,
+            cellPadding: 1.8
+          },
+          styles: {
+            fontSize: 7.2,
+            cellPadding: 1.8,
+            valign: 'middle',
+            overflow: 'linebreak'
+          },
+          columnStyles: {
+            0: { cellWidth: 18 },
+            1: { cellWidth: 13 },
+            2: { cellWidth: 17, fontStyle: 'bold' },
+            3: { cellWidth: 28 },
+            4: { cellWidth: 79 },
+            5: { cellWidth: 15, halign: 'right', fontStyle: 'bold' },
+            6: { cellWidth: 16, halign: 'center' }
+          }
+        });
+
+        nextY = docPdf.lastAutoTable.finalY + 9;
+        if (nextY > pageHeight - 40) {
+          docPdf.addPage();
+          nextY = 18;
         }
-      });
-
-      // Seção 2: Inventário
-      let nextY = docPdf.lastAutoTable.finalY + 9;
-      if (nextY > pageHeight - 40) {
-        docPdf.addPage();
-        nextY = 18;
       }
 
+      // Seção Inventário
       docPdf.setFontSize(10);
       docPdf.setFont('helvetica', 'bold');
       docPdf.setTextColor(11, 25, 44);
-      docPdf.text('2. Posição Atual de Inventário (Item e Quantidade)', margin, nextY);
+      docPdf.text(
+        isInvOnly ? '1. Posição Atual de Inventário (Item e Quantidade)' : '2. Posição Atual de Inventário (Item e Quantidade)',
+        margin,
+        nextY
+      );
 
       const invRows = currentInventory.length > 0
-        ? currentInventory.map(i => [
+        ? currentInventory.map((i, idx) => [
+            String(idx + 1).padStart(2, '0'),
             i.item,
-            Number(i.qty).toLocaleString('pt-BR')
+            Number(i.qty).toLocaleString('pt-BR') + ' un.'
           ])
-        : [['Nenhum item cadastrado no inventário', '-']];
+        : [['-', 'Nenhum item no inventário', '0']];
 
       docPdf.autoTable({
         startY: nextY + 3,
         margin: { left: margin, right: margin },
         tableWidth: contentWidth,
-        head: [['Item (Caixa de Papelão)', 'Quantidade em Estoque']],
+        head: [['#', 'Item (Caixa / Chapa de Papelão)', 'Quantidade em Estoque']],
         body: invRows,
         theme: 'grid',
         headStyles: {
-          fillColor: [11, 25, 44],
+          fillColor: [19, 38, 64],
           textColor: [223, 192, 104],
           fontStyle: 'bold',
           fontSize: 8,
@@ -1435,55 +1580,56 @@ service cloud.firestore {
           overflow: 'linebreak'
         },
         columnStyles: {
-          0: { cellWidth: 146 },
-          1: { cellWidth: 40, halign: 'right', fontStyle: 'bold' }
+          0: { cellWidth: 12, halign: 'center', fontStyle: 'bold' },
+          1: { cellWidth: 132 },
+          2: { cellWidth: 42, halign: 'right', fontStyle: 'bold' }
         }
       });
 
-      // Assinatura da liderança e data de emissão alinhada à direita
-      let signY = docPdf.lastAutoTable.finalY + 16;
-      if (signY > pageHeight - 16) {
-        docPdf.addPage();
-        signY = 24;
+      // Rodapé institucional em todas as páginas
+      const totalPages = docPdf.internal.getNumberOfPages();
+      const generatedAt = new Date().toLocaleString('pt-BR');
+      for (let p = 1; p <= totalPages; p++) {
+        docPdf.setPage(p);
+        docPdf.setFontSize(7.5);
+        docPdf.setFont('helvetica', 'normal');
+        docPdf.setTextColor(100, 116, 139);
+        docPdf.text(
+          `Emballerge — A embalagem certa gera ganho real para a operação. (Emitido em ${generatedAt})`,
+          margin,
+          pageHeight - 8
+        );
+        docPdf.text(`Página ${p} de ${totalPages}`, pageWidth - margin, pageHeight - 8, { align: 'right' });
       }
 
-      docPdf.setDrawColor(148, 163, 184);
-      docPdf.line(margin, signY, margin + 70, signY);
-      docPdf.setFontSize(8);
-      docPdf.setFont('helvetica', 'normal');
-      docPdf.setTextColor(100, 116, 139);
-      docPdf.text('Assinatura — Liderança CD Emballerge', margin, signY + 4.5);
-      docPdf.text(
-        `Emitido em: ${new Date().toLocaleString('pt-BR')}`,
-        pageWidth - margin,
-        signY + 4.5,
-        { align: 'right' }
-      );
-
-      const fileSuffix = startDate === endDate ? startDate : `${startDate}_a_${endDate}`;
-      docPdf.save(`Relatorio_CD_Emballerge_${fileSuffix}.pdf`);
-      showToast(`PDF do período ${periodBR} gerado!`);
+      const fileTag = isInvOnly ? 'Inventario' : (startDate === endDate ? startDate : `${startDate}_a_${endDate}`);
+      docPdf.save(`Relatorio_CD_Emballerge_${fileTag}.pdf`);
+      showToast('PDF gerado e baixado com sucesso!');
     }
 
     // =========================================================================
     // EXPOSIÇÃO GLOBAL E INICIALIZAÇÃO
     // =========================================================================
     Object.assign(window, {
+      togglePasswordVisibility,
+      handleExpedicaoLogin,
+      enterInventoryOnlyMode,
+      logoutToAccessScreen,
       openDiagnosticModal,
       handleDateChange,
       generatePDFReport,
       switchTab,
-      updatePartnerLabels,
+      updatePartnerPlaceholder,
       addTruckItemRow,
       removeTruckItemRow,
       addTruck,
       cycleTruckStatus,
       deleteTruck,
-      seedInitialInventory,
       addOrUpdateInventory,
       editInvItem,
       adjustInvQty,
       deleteInvItem,
+      seedDefaultInventory,
       renderAll
     });
 
@@ -1491,12 +1637,10 @@ service cloud.firestore {
       const today = getTodayISO();
       document.getElementById('start-date').value = today;
       document.getElementById('end-date').value = today;
-      resetTruckItemRows();
-      updatePartnerLabels();
-      lucide.createIcons();
-      initRealtimeListeners();
+      addTruckItemRow();
+      startFirestoreSync();
+      renderAll();
     });
   </script>
 </body>
 </html>
-```
