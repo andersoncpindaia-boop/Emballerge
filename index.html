@@ -1157,6 +1157,159 @@
       const targetEditDocId = editingTruckDocId;
 
       try {
+        // Verifica previamente se algum item ficará com saldo negativo
+        const previewDeltaByDocId = { ...newSignedDeltaByDocId };
+        if (targetEditDocId) {
+          const oldTruck = state.trucks.find(t => t.docId === targetEditDocId);
+          if (oldTruck && Array.isArray(oldTruck.items)) {
+            for (const oldIt of oldTruck.items) {
+              if (!oldIt.inventoryDocId) continue;
+              const oldQty = Number(oldIt.qty) || 0;
+              const revertDelta = oldTruck.type === 'Expedição' ? oldQty : -oldQty;
+              previewDeltaByDocId[oldIt.inventoryDocId] = (previewDeltaByDocId[oldIt.inventoryDocId] || 0) + revertDelta;
+            }
+          }
+        }
+
+        const negativeItems = [];
+        for (const docId of Object.keys(previewDeltaByDocId)) {
+          const invItem = state.inventory.find(i => i.docId === docId);
+          if (!invItem) continue;
+          const currentQty = Number(invItem.qty) || 0;
+          const projectedQty = currentQty + previewDeltaByDocId[docId];
+          if (projectedQty < 0) {
+            const relatedEntries = items.filter(it => it.inventoryDocId === docId);
+            negativeItems.push({
+              docId,
+              itemName: invItem.item,
+              currentQty,
+              projectedQty,
+              shortageQty: Math.abs(projectedQty),
+              entries: relatedEntries
+            });
+          }
+        }
+
+        if (negativeItems.length > 0) {
+          btn.disabled = false;
+          btn.classList.remove('opacity-60');
+
+          const listHtml = negativeItems.map(neg => `
+            <div class="bg-rose-50 border border-rose-200 rounded-xl p-2.5 text-xs text-rose-900 space-y-0.5">
+              <div class="font-bold">${escapeHTML(neg.itemName)}</div>
+              <div>Saldo atual: <strong>${neg.currentQty.toLocaleString('pt-BR')} un.</strong> &rarr; Saldo previsto: <strong class="text-rose-700">${neg.projectedQty.toLocaleString('pt-BR')} un.</strong> (Falta: <strong>${neg.shortageQty.toLocaleString('pt-BR')} un.</strong>)</div>
+            </div>
+          `).join('');
+
+          openConfirmModal({
+            title: 'Estoque Ficará Negativo!',
+            text: 'Deseja zerar o estoque do(s) item(ns) abaixo? Se escolher "Não", o item ficará destacado como negativo no inventário e será enviada uma mensagem no WhatsApp (19) 98945-0061.',
+            extraHTML: `<div class="space-y-2 max-h-48 overflow-y-auto">${listHtml}</div>`,
+            buttons: [
+              {
+                label: 'Sim, Zerar Estoque',
+                className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-navy-900 text-gold-400 hover:bg-navy-800 transition cursor-pointer',
+                onClick: () => executeSaveTruck({
+                  targetEditDocId,
+                  endDate,
+                  type,
+                  plate,
+                  driver,
+                  status,
+                  items,
+                  newSignedDeltaByDocId,
+                  negativeHandling: 'zero',
+                  negativeItems
+                })
+              },
+              {
+                label: 'Não (Manter Negativo e Avisar WhatsApp)',
+                className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-600 text-white hover:bg-rose-700 transition cursor-pointer',
+                onClick: () => executeSaveTruck({
+                  targetEditDocId,
+                  endDate,
+                  type,
+                  plate,
+                  driver,
+                  status,
+                  items,
+                  newSignedDeltaByDocId,
+                  negativeHandling: 'keep_negative',
+                  negativeItems
+                })
+              },
+              {
+                label: 'Cancelar',
+                className: 'px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer'
+              }
+            ]
+          });
+          return;
+        }
+
+        await executeSaveTruck({
+          targetEditDocId,
+          endDate,
+          type,
+          plate,
+          driver,
+          status,
+          items,
+          newSignedDeltaByDocId,
+          negativeHandling: 'normal',
+          negativeItems: []
+        });
+      } catch (err) {
+        console.error('Erro ao validar caminhão:', err);
+        showToast(err.message || 'Erro ao validar dados do caminhão.', true);
+        btn.disabled = false;
+        btn.classList.remove('opacity-60');
+      }
+    }
+
+    function sendNegativeStockWhatsApp({ negativeItems, type, plate, driver, dateISO }) {
+      const phone = '5519989450061';
+      const formattedDate = formatDateBR(dateISO);
+
+      const itemsDetails = negativeItems.map((neg, idx) => {
+        const ordersText = neg.entries.length > 0
+          ? neg.entries.map(e => `   • Pedido/NF: *${e.nf || 'S/N'}* | Cliente/Destino: *${e.partner || '-'}* (Qtd solicitada: ${Number(e.qty).toLocaleString('pt-BR')} un.)`).join('\n')
+          : '   • Pedido vinculado ao veículo';
+
+        return `${idx + 1}. *${neg.itemName}*\n   - Necessidade (falta): *${neg.shortageQty.toLocaleString('pt-BR')} un.* (Saldo atual: ${neg.projectedQty.toLocaleString('pt-BR')} un.)\n${ordersText}`;
+      }).join('\n\n');
+
+      const message =
+        `🚨 *ALERTA DE ESTOQUE NEGATIVO - CD EMBALLERGE* 🚨\n\n` +
+        `📅 *Data:* ${formattedDate}\n` +
+        `🚚 *Operação:* ${type} | *Placa:* ${plate} | *Motorista:* ${driver}\n\n` +
+        `📦 *Item(ns) com saldo negativo e necessidade:*\n\n` +
+        `${itemsDetails}\n\n` +
+        `_Favor providenciar reposição para atendimento do(s) pedido(s)._`;
+
+      const waUrl = `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+      window.open(waUrl, '_blank', 'noopener,noreferrer');
+    }
+
+    async function executeSaveTruck({
+      targetEditDocId,
+      endDate,
+      type,
+      plate,
+      driver,
+      status,
+      items,
+      newSignedDeltaByDocId,
+      negativeHandling,
+      negativeItems
+    }) {
+      const btn = document.getElementById('btn-submit-truck');
+      btn.disabled = true;
+      btn.classList.add('opacity-60');
+
+      let savedDateISO = endDate;
+
+      try {
         await runTransaction(db, async (transaction) => {
           // 1. Se estiver editando, lê o registro antigo do caminhão para reverter seu efeito no estoque
           let oldTruckData = null;
@@ -1169,19 +1322,19 @@
               throw new Error('O registro deste caminhão não foi encontrado para edição.');
             }
             oldTruckData = oldTruckSnap.data();
+            if (oldTruckData.date) savedDateISO = oldTruckData.date;
 
             if (Array.isArray(oldTruckData.items)) {
               for (const oldIt of oldTruckData.items) {
                 if (!oldIt.inventoryDocId) continue;
                 const oldQty = Number(oldIt.qty) || 0;
-                // Reverte o movimento antigo: se era Expedição (-), soma (+); se era Recebimento (+), subtrai (-)
                 const revertDelta = oldTruckData.type === 'Expedição' ? oldQty : -oldQty;
                 netDeltaByDocId[oldIt.inventoryDocId] = (netDeltaByDocId[oldIt.inventoryDocId] || 0) + revertDelta;
               }
             }
           }
 
-          // 2. Lê todos os itens de inventário afetados e valida saldo disponível
+          // 2. Lê todos os itens de inventário afetados e aplica regra para saldo negativo
           const allDocIds = Object.keys(netDeltaByDocId);
           const invSnapshots = {};
 
@@ -1189,7 +1342,6 @@
             const invRef = doc(db, "emballerge_inventory", docId);
             const snap = await transaction.get(invRef);
             if (!snap.exists()) {
-              // Se o item antigo foi excluído do inventário, ignora se for apenas estorno
               if (newSignedDeltaByDocId[docId] !== undefined) {
                 throw new Error('Um dos itens selecionados foi removido do inventário.');
               }
@@ -1197,10 +1349,16 @@
             }
             const currentQty = Number(snap.data().qty) || 0;
             const netDelta = netDeltaByDocId[docId];
-            const finalQty = currentQty + netDelta;
+            let finalQty = currentQty + netDelta;
 
             if (finalQty < 0) {
-              throw new Error(`Estoque insuficiente para "${snap.data().item}". Saldo resultante ficaria negativo (${finalQty} un.).`);
+              if (negativeHandling === 'zero') {
+                finalQty = 0;
+              } else if (negativeHandling === 'keep_negative') {
+                // Mantém o valor negativo conforme solicitado
+              } else {
+                throw new Error(`Estoque insuficiente para "${snap.data().item}".`);
+              }
             }
             invSnapshots[docId] = { ref: invRef, finalQty };
           }
@@ -1240,13 +1398,27 @@
         });
 
         cancelEditTruck(true);
-        showToast(
-          targetEditDocId
-            ? 'Caminhão atualizado e estoque recalculado com sucesso!'
-            : (type === 'Expedição'
-                ? 'Expedição registrada no Firebase e quantidades subtraídas!'
-                : 'Recebimento registrado no Firebase e quantidades somadas!')
-        );
+
+        if (negativeHandling === 'keep_negative' && negativeItems.length > 0) {
+          showToast('Registrado com estoque negativo! Abrindo WhatsApp para notificação...', true);
+          sendNegativeStockWhatsApp({
+            negativeItems,
+            type,
+            plate,
+            driver,
+            dateISO: savedDateISO
+          });
+        } else if (negativeHandling === 'zero') {
+          showToast('Caminhão registrado e estoque zerado conforme solicitado!');
+        } else {
+          showToast(
+            targetEditDocId
+              ? 'Caminhão atualizado e estoque recalculado com sucesso!'
+              : (type === 'Expedição'
+                  ? 'Expedição registrada no Firebase e quantidades subtraídas!'
+                  : 'Recebimento registrado no Firebase e quantidades somadas!')
+          );
+        }
       } catch (err) {
         console.error('Erro ao salvar caminhão:', err);
         showToast(err.message || 'Erro ao salvar caminhão no Firebase.', true);
@@ -1601,10 +1773,23 @@
       } else if (filteredInventory.length === 0) {
         invBody.innerHTML = `<tr><td colspan="${invColspan}" class="py-8 text-center text-slate-400 text-xs sm:text-sm">${invSearch ? 'Nenhum item encontrado na busca.' : 'Nenhum item no inventário.'}</td></tr>`;
       } else {
-        invBody.innerHTML = filteredInventory.map(item => `
-          <tr class="hover:bg-slate-50">
-            <td class="py-3 px-4 font-semibold text-slate-800">${escapeHTML(item.item)}</td>
-            <td class="py-3 px-4 text-right font-extrabold text-slate-900">${Number(item.qty).toLocaleString('pt-BR')}</td>
+        invBody.innerHTML = filteredInventory.map(item => {
+          const qtyVal = Number(item.qty) || 0;
+          const isNegative = qtyVal < 0;
+          const rowClass = isNegative
+            ? 'bg-rose-50/90 hover:bg-rose-100/80 border-l-4 border-l-rose-600'
+            : 'hover:bg-slate-50';
+          const itemBadge = isNegative
+            ? `<span class="ml-2 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-600 text-white uppercase tracking-wide">Estoque Negativo • Necessidade: ${Math.abs(qtyVal).toLocaleString('pt-BR')} un.</span>`
+            : '';
+          const qtyClass = isNegative ? 'text-rose-700' : 'text-slate-900';
+
+          return `
+          <tr class="${rowClass} transition">
+            <td class="py-3 px-4 font-semibold ${isNegative ? 'text-rose-950' : 'text-slate-800'}">
+              <span>${escapeHTML(item.item)}</span>${itemBadge}
+            </td>
+            <td class="py-3 px-4 text-right font-extrabold ${qtyClass}">${qtyVal.toLocaleString('pt-BR')}</td>
             ${isReadOnlyInv ? '' : `
             <td class="py-3 px-4 text-center">
               <div class="inline-flex items-center gap-1">
@@ -1622,7 +1807,8 @@
             </td>
             `}
           </tr>
-        `).join('');
+        `;
+        }).join('');
       }
 
       lucide.createIcons();
@@ -1824,11 +2010,15 @@
       );
 
       const invRows = currentInventory.length > 0
-        ? currentInventory.map((i, idx) => [
-            String(idx + 1).padStart(2, '0'),
-            i.item,
-            Number(i.qty).toLocaleString('pt-BR') + ' un.'
-          ])
+        ? currentInventory.map((i, idx) => {
+            const qtyVal = Number(i.qty) || 0;
+            const negSuffix = qtyVal < 0 ? ` (NEGATIVO - Necessidade: ${Math.abs(qtyVal).toLocaleString('pt-BR')} un.)` : '';
+            return [
+              String(idx + 1).padStart(2, '0'),
+              `${i.item}${negSuffix}`,
+              qtyVal.toLocaleString('pt-BR') + ' un.'
+            ];
+          })
         : [['-', 'Nenhum item no inventário', '0']];
 
       docPdf.autoTable({
