@@ -269,12 +269,18 @@
     <!-- =================================================================== -->
     <section id="section-trucks" class="space-y-4">
 
-      <!-- Formulário de Novo Registro de Caminhão -->
-      <div class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm">
-        <h2 class="text-sm font-bold text-navy-900 mb-3 flex items-center gap-2">
-          <i data-lucide="plus-circle" class="w-4 h-4 text-gold-600"></i>
-          Registrar Caminhão
-        </h2>
+      <!-- Formulário de Novo Registro / Edição de Caminhão -->
+      <div id="truck-form-card" class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm transition-all">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+          <h2 id="truck-form-title" class="text-sm font-bold text-navy-900 flex items-center gap-2">
+            <i data-lucide="plus-circle" class="w-4 h-4 text-gold-600"></i>
+            <span>Registrar Caminhão</span>
+          </h2>
+          <button id="btn-cancel-edit-truck" type="button" onclick="cancelEditTruck()" class="hidden inline-flex items-center gap-1 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 px-2.5 py-1 rounded-lg transition cursor-pointer">
+            <i data-lucide="x" class="w-3.5 h-3.5"></i>
+            <span>Cancelar Edição</span>
+          </button>
+        </div>
 
         <form id="truck-form" onsubmit="addTruck(event)" class="space-y-4">
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
@@ -324,14 +330,14 @@
             </div>
 
             <p id="inventory-warning-hint" class="hidden text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2.5 py-1.5">
-              Nenhum item cadastrado no inventário. Cadastre os itens na aba <strong>Inventário</strong> antes de lançar um caminhão.
-            </p>
-          </div>
-
-          <div class="flex justify-end">
+          <div class="flex flex-wrap justify-end gap-2">
+            <button id="btn-cancel-edit-truck-footer" type="button" onclick="cancelEditTruck()" class="hidden w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm px-4 py-2.5 rounded-xl transition cursor-pointer">
+              <i data-lucide="x" class="w-4 h-4"></i>
+              <span>Cancelar</span>
+            </button>
             <button id="btn-submit-truck" type="submit" class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-navy-900 hover:bg-navy-800 text-gold-400 border border-gold-500/30 font-bold text-sm px-5 py-2.5 rounded-xl transition shadow-sm cursor-pointer">
               <i data-lucide="check" class="w-4 h-4"></i>
-              <span>Adicionar Caminhão e Atualizar Estoque</span>
+              <span id="btn-submit-truck-text">Adicionar Caminhão e Atualizar Estoque</span>
             </button>
           </div>
         </form>
@@ -492,6 +498,7 @@
     let unsubInventory = null;
     let unsubTrucks = null;
     let accessMode = null; // 'expedicao' | 'inventory_only'
+    let editingTruckDocId = null;
 
     // =========================================================================
     // CONTROLE DE ACESSO INICIAL (EXPEDIÇÃO vs INVENTÁRIO)
@@ -987,6 +994,101 @@
     // =========================================================================
     // AÇÕES DE CAMINHÕES (TRANSAÇÃO ATÔMICA NO BANCO ÚNICO galpaoemballerge)
     // =========================================================================
+    function editTruck(docId) {
+      const truck = state.trucks.find(t => t.docId === docId);
+      if (!truck) return;
+
+      editingTruckDocId = docId;
+
+      // Atualiza visual do formulário para modo edição
+      const card = document.getElementById('truck-form-card');
+      card.classList.remove('border-slate-200');
+      card.classList.add('border-gold-500', 'ring-2', 'ring-gold-400/30');
+
+      document.getElementById('truck-form-title').innerHTML = `
+        <i data-lucide="pencil" class="w-4 h-4 text-gold-600"></i>
+        <span>Editando Caminhão: <strong class="text-navy-900">${escapeHTML(truck.plate)}</strong> (${formatDateBR(truck.date)})</span>
+      `;
+      document.getElementById('btn-submit-truck-text').textContent = 'Salvar Alterações e Atualizar Estoque';
+      document.getElementById('btn-cancel-edit-truck').classList.remove('hidden');
+      document.getElementById('btn-cancel-edit-truck-footer').classList.remove('hidden');
+
+      // Preenche cabeçalho do caminhão
+      document.getElementById('truck-type').value = truck.type || 'Recebimento';
+      document.getElementById('truck-plate').value = truck.plate || '';
+      document.getElementById('truck-driver').value = truck.driver || '';
+      document.getElementById('truck-status').value = truck.status || 'Na Doca';
+
+      // Agrupa os itens por Destino/Cliente + NF preservando a ordem
+      const container = document.getElementById('truck-destinations-container');
+      container.innerHTML = '';
+
+      const groupedBlocks = [];
+      const groupMap = new Map();
+
+      (Array.isArray(truck.items) ? truck.items : []).forEach(it => {
+        const partner = it.partner || truck.partner || '';
+        const nf = it.nf || '';
+        const key = `${partner}|||${nf}`;
+
+        if (!groupMap.has(key)) {
+          const groupObj = { partner, nf, items: [] };
+          groupMap.set(key, groupObj);
+          groupedBlocks.push(groupObj);
+        }
+
+        // Resolve docId do inventário caso algum registro antigo só tenha o nome do item
+        let resolvedDocId = it.inventoryDocId || '';
+        if (!resolvedDocId && it.item) {
+          const matchByName = state.inventory.find(inv => (inv.item || '').toLowerCase() === it.item.toLowerCase());
+          if (matchByName) resolvedDocId = matchByName.docId;
+        }
+
+        groupMap.get(key).items.push({
+          docId: resolvedDocId,
+          qty: it.qty || ''
+        });
+      });
+
+      if (groupedBlocks.length === 0) {
+        addTruckDestinationBlock();
+      } else {
+        groupedBlocks.forEach(g => {
+          addTruckDestinationBlock(g.partner, g.nf, g.items);
+        });
+      }
+
+      updatePartnerPlaceholder();
+      lucide.createIcons();
+      card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showToast(`Editando caminhão ${truck.plate}. Altere os dados e clique em Salvar.`);
+    }
+
+    function cancelEditTruck(silent = false) {
+      editingTruckDocId = null;
+
+      const card = document.getElementById('truck-form-card');
+      card.classList.remove('border-gold-500', 'ring-2', 'ring-gold-400/30');
+      card.classList.add('border-slate-200');
+
+      document.getElementById('truck-form-title').innerHTML = `
+        <i data-lucide="plus-circle" class="w-4 h-4 text-gold-600"></i>
+        <span>Registrar Caminhão</span>
+      `;
+      document.getElementById('btn-submit-truck-text').textContent = 'Adicionar Caminhão e Atualizar Estoque';
+      document.getElementById('btn-cancel-edit-truck').classList.add('hidden');
+      document.getElementById('btn-cancel-edit-truck-footer').classList.add('hidden');
+
+      document.getElementById('truck-form').reset();
+      document.getElementById('truck-destinations-container').innerHTML = '';
+      addTruckDestinationBlock();
+      lucide.createIcons();
+
+      if (!silent) {
+        showToast('Edição cancelada.');
+      }
+    }
+
     async function addTruck(e) {
       e.preventDefault();
       if (state.inventory.length === 0) {
@@ -1004,7 +1106,7 @@
 
       const destBlocks = document.querySelectorAll('#truck-destinations-container .truck-destination-block');
       const items = [];
-      const qtyByDocId = {};
+      const newSignedDeltaByDocId = {};
 
       for (const block of destBlocks) {
         const partnerName = block.querySelector('.truck-dest-partner').value.trim();
@@ -1043,7 +1145,8 @@
             qty: itemQty
           });
 
-          qtyByDocId[invRecord.docId] = (qtyByDocId[invRecord.docId] || 0) + itemQty;
+          const signedDelta = type === 'Expedição' ? -itemQty : itemQty;
+          newSignedDeltaByDocId[invRecord.docId] = (newSignedDeltaByDocId[invRecord.docId] || 0) + signedDelta;
         }
       }
 
@@ -1051,59 +1154,101 @@
       btn.disabled = true;
       btn.classList.add('opacity-60');
 
+      const targetEditDocId = editingTruckDocId;
+
       try {
         await runTransaction(db, async (transaction) => {
+          // 1. Se estiver editando, lê o registro antigo do caminhão para reverter seu efeito no estoque
+          let oldTruckData = null;
+          const netDeltaByDocId = { ...newSignedDeltaByDocId };
+
+          if (targetEditDocId) {
+            const oldTruckRef = doc(db, "emballerge_trucks", targetEditDocId);
+            const oldTruckSnap = await transaction.get(oldTruckRef);
+            if (!oldTruckSnap.exists()) {
+              throw new Error('O registro deste caminhão não foi encontrado para edição.');
+            }
+            oldTruckData = oldTruckSnap.data();
+
+            if (Array.isArray(oldTruckData.items)) {
+              for (const oldIt of oldTruckData.items) {
+                if (!oldIt.inventoryDocId) continue;
+                const oldQty = Number(oldIt.qty) || 0;
+                // Reverte o movimento antigo: se era Expedição (-), soma (+); se era Recebimento (+), subtrai (-)
+                const revertDelta = oldTruckData.type === 'Expedição' ? oldQty : -oldQty;
+                netDeltaByDocId[oldIt.inventoryDocId] = (netDeltaByDocId[oldIt.inventoryDocId] || 0) + revertDelta;
+              }
+            }
+          }
+
+          // 2. Lê todos os itens de inventário afetados e valida saldo disponível
+          const allDocIds = Object.keys(netDeltaByDocId);
           const invSnapshots = {};
 
-          for (const docId of Object.keys(qtyByDocId)) {
+          for (const docId of allDocIds) {
             const invRef = doc(db, "emballerge_inventory", docId);
             const snap = await transaction.get(invRef);
             if (!snap.exists()) {
-              throw new Error('Um dos itens selecionados foi removido do inventário.');
+              // Se o item antigo foi excluído do inventário, ignora se for apenas estorno
+              if (newSignedDeltaByDocId[docId] !== undefined) {
+                throw new Error('Um dos itens selecionados foi removido do inventário.');
+              }
+              continue;
             }
             const currentQty = Number(snap.data().qty) || 0;
-            const requestedQty = qtyByDocId[docId];
+            const netDelta = netDeltaByDocId[docId];
+            const finalQty = currentQty + netDelta;
 
-            if (type === 'Expedição' && requestedQty > currentQty) {
-              throw new Error(`Estoque insuficiente para "${snap.data().item}". Disponível: ${currentQty} un.`);
+            if (finalQty < 0) {
+              throw new Error(`Estoque insuficiente para "${snap.data().item}". Saldo resultante ficaria negativo (${finalQty} un.).`);
             }
-            invSnapshots[docId] = { ref: invRef, currentQty, requestedQty };
+            invSnapshots[docId] = { ref: invRef, finalQty };
           }
 
+          // 3. Aplica os novos saldos no inventário
           for (const docId of Object.keys(invSnapshots)) {
-            const { ref, currentQty, requestedQty } = invSnapshots[docId];
-            const newQty = type === 'Expedição'
-              ? currentQty - requestedQty
-              : currentQty + requestedQty;
-
+            const { ref, finalQty } = invSnapshots[docId];
             transaction.update(ref, {
-              qty: newQty,
+              qty: finalQty,
               updatedAt: serverTimestamp()
             });
           }
 
-          const newTruckRef = doc(trucksCol);
-          transaction.set(newTruckRef, {
-            date: endDate,
-            type,
-            plate,
-            driver,
-            items,
-            status,
-            createdAt: serverTimestamp()
-          });
+          // 4. Atualiza o caminhão existente ou cria um novo
+          if (targetEditDocId) {
+            const truckRef = doc(db, "emballerge_trucks", targetEditDocId);
+            transaction.update(truckRef, {
+              type,
+              plate,
+              driver,
+              items,
+              status,
+              updatedAt: serverTimestamp()
+            });
+          } else {
+            const newTruckRef = doc(trucksCol);
+            transaction.set(newTruckRef, {
+              date: endDate,
+              type,
+              plate,
+              driver,
+              items,
+              status,
+              createdAt: serverTimestamp()
+            });
+          }
         });
 
-        document.getElementById('truck-form').reset();
-        document.getElementById('truck-destinations-container').innerHTML = '';
-        addTruckDestinationBlock();
+        cancelEditTruck(true);
         showToast(
-          type === 'Expedição'
-            ? 'Expedição registrada no Firebase e quantidades subtraídas!'
-            : 'Recebimento registrado no Firebase e quantidades somadas!'
+          targetEditDocId
+            ? 'Caminhão atualizado e estoque recalculado com sucesso!'
+            : (type === 'Expedição'
+                ? 'Expedição registrada no Firebase e quantidades subtraídas!'
+                : 'Recebimento registrado no Firebase e quantidades somadas!')
         );
       } catch (err) {
-        console.error('Erro ao registrar caminhão:', err);
+        console.error('Erro ao salvar caminhão:', err);
         showToast(err.message || 'Erro ao salvar caminhão no Firebase.', true);
       } finally {
         btn.disabled = false;
@@ -1387,19 +1532,38 @@
           const itemsList = Array.isArray(t.items) ? t.items : [];
           const totalQty = itemsList.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
 
-          const itemsHtml = itemsList.map(it => {
-            const partnerLabel = it.partner || t.partner || '';
-            const nfLabel = it.nf ? `NF ${it.nf}` : '';
-            return `
-              <div class="flex flex-wrap items-center justify-between gap-2 text-xs py-0.5">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  ${partnerLabel ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-navy-900/10 text-navy-900 font-bold text-[11px]">${escapeHTML(partnerLabel)}</span>` : ''}
-                  ${nfLabel ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-gold-300/60 text-navy-900 font-bold text-[11px]">${escapeHTML(nfLabel)}</span>` : ''}
-                  <span class="text-slate-700 font-medium">${escapeHTML(it.item)}</span>
-                </div>
+          // Agrupa itens por Destino/Cliente + NF para não repetir cabeçalho igual
+          const groupedItems = [];
+          const groupIndexMap = new Map();
+          itemsList.forEach(it => {
+            const partnerLabel = (it.partner || t.partner || '').trim();
+            const nfLabel = (it.nf || '').trim();
+            const groupKey = `${partnerLabel.toLowerCase()}|||${nfLabel.toLowerCase()}`;
+
+            if (!groupIndexMap.has(groupKey)) {
+              groupIndexMap.set(groupKey, groupedItems.length);
+              groupedItems.push({ partner: partnerLabel, nf: nfLabel, items: [] });
+            }
+            groupedItems[groupIndexMap.get(groupKey)].items.push(it);
+          });
+
+          const itemsHtml = groupedItems.map(group => {
+            const hasHeader = group.partner || group.nf;
+            const headerHtml = hasHeader
+              ? `<div class="flex flex-wrap items-center gap-1.5 mb-1">
+                  ${group.partner ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-navy-900/10 text-navy-900 font-bold text-[11px]">${escapeHTML(group.partner)}</span>` : ''}
+                  ${group.nf ? `<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-gold-300/60 text-navy-900 font-bold text-[11px]">NF ${escapeHTML(group.nf)}</span>` : ''}
+                </div>`
+              : '';
+
+            const subItemsHtml = group.items.map(it => `
+              <div class="flex items-center justify-between gap-2 text-xs py-0.5 ${hasHeader ? 'pl-2 border-l-2 border-slate-200' : ''}">
+                <span class="text-slate-700 font-medium">${escapeHTML(it.item)}</span>
                 <span class="font-bold text-slate-800 shrink-0">${Number(it.qty).toLocaleString('pt-BR')} un.</span>
               </div>
-            `;
+            `).join('');
+
+            return `<div class="py-1.5 first:pt-0 last:pb-0">${headerHtml}${subItemsHtml}</div>`;
           }).join('');
 
           return `
@@ -1411,7 +1575,10 @@
               <td class="py-3 px-3.5 min-w-[240px] divide-y divide-slate-100">${itemsHtml}</td>
               <td class="py-3 px-3.5 text-right font-extrabold text-slate-900 whitespace-nowrap">${totalQty.toLocaleString('pt-BR')}</td>
               <td class="py-3 px-3.5 whitespace-nowrap">${statusBadge}</td>
-              <td class="py-3 px-3.5 text-center">
+              <td class="py-3 px-3.5 text-center whitespace-nowrap">
+                <button type="button" onclick="editTruck('${t.docId}')" title="Editar caminhão" class="text-slate-400 hover:text-navy-900 p-1 transition cursor-pointer">
+                  <i data-lucide="pencil" class="w-4 h-4 inline"></i>
+                </button>
                 <button type="button" onclick="deleteTruck('${t.docId}')" title="Excluir registro" class="text-slate-400 hover:text-rose-600 p-1 transition cursor-pointer">
                   <i data-lucide="trash-2" class="w-4 h-4 inline"></i>
                 </button>
@@ -1570,14 +1737,32 @@
           ? dayTrucks.map(t => {
               const itemsList = Array.isArray(t.items) ? t.items : [];
               const totalQty = itemsList.reduce((sum, it) => sum + (Number(it.qty) || 0), 0);
-              const itemsFormatted = itemsList
-                .map(it => {
-                  const partnerName = it.partner || t.partner || '';
-                  const nfPart = it.nf ? ` | NF: ${it.nf}` : '';
-                  const prefix = (partnerName || nfPart) ? `[${partnerName}${nfPart}] ` : '';
-                  return `• ${prefix}${it.item}: ${Number(it.qty).toLocaleString('pt-BR')} un.`;
+
+              // Agrupa itens por Destino/Cliente + NF no PDF para visualização limpa
+              const groupedPdf = [];
+              const pdfGroupMap = new Map();
+              itemsList.forEach(it => {
+                const partnerName = (it.partner || t.partner || '').trim();
+                const nfNum = (it.nf || '').trim();
+                const key = `${partnerName.toLowerCase()}|||${nfNum.toLowerCase()}`;
+                if (!pdfGroupMap.has(key)) {
+                  pdfGroupMap.set(key, groupedPdf.length);
+                  groupedPdf.push({ partner: partnerName, nf: nfNum, items: [] });
+                }
+                groupedPdf[pdfGroupMap.get(key)].items.push(it);
+              });
+
+              const itemsFormatted = groupedPdf
+                .map(group => {
+                  const nfPart = group.nf ? ` | NF: ${group.nf}` : '';
+                  const headerLine = (group.partner || nfPart) ? `[${group.partner}${nfPart}]\n` : '';
+                  const lines = group.items
+                    .map(it => `  • ${it.item}: ${Number(it.qty).toLocaleString('pt-BR')} un.`)
+                    .join('\n');
+                  return `${headerLine}${lines}`;
                 })
                 .join('\n');
+
               return [
                 formatDateBR(t.date),
                 t.type === 'Recebimento' ? 'Receb.' : 'Exped.',
@@ -1710,6 +1895,8 @@
       removeTruckDestinationBlock,
       addSubItemRow,
       removeSubItemRow,
+      editTruck,
+      cancelEditTruck,
       addTruck,
       cycleTruckStatus,
       deleteTruck,
