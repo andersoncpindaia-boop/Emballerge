@@ -213,6 +213,11 @@
           <span>Gerar PDF</span>
         </button>
 
+        <button type="button" onclick="generate15DaysSummaryPDF()" class="inline-flex items-center justify-center gap-1.5 bg-navy-800 hover:bg-navy-700 active:scale-95 text-gold-300 border border-gold-400 font-bold text-xs sm:text-sm px-3.5 py-2 rounded-xl shadow transition shrink-0 cursor-pointer">
+          <i data-lucide="calendar-range" class="w-4 h-4 text-gold-400 stroke-[2.25]"></i>
+          <span>Resumo 15 Dias</span>
+        </button>
+
         <button type="button" onclick="logoutToAccessScreen()" title="Voltar para tela de acesso" class="inline-flex items-center justify-center gap-1.5 bg-navy-800 hover:bg-navy-700 active:scale-95 text-slate-200 border border-navy-700 font-semibold text-xs sm:text-sm px-3 py-2 rounded-xl transition shrink-0 cursor-pointer">
           <i data-lucide="log-out" class="w-4 h-4 text-gold-400"></i>
           <span>Sair</span>
@@ -647,10 +652,44 @@
     // =========================================================================
     // UTILITÁRIOS DE DATA, FEEDBACK E MODAL
     // =========================================================================
+    function getInventoryItemName(obj) {
+      if (!obj) return 'Item sem nome';
+      const rawName = obj.name || obj.item || obj.descricao || obj.description || obj.nome || obj.material || obj.titulo || '';
+      const trimmed = String(rawName).trim();
+      return trimmed || 'Item sem nome';
+    }
+
     function getTodayISO() {
       const now = new Date();
       const offset = now.getTimezoneOffset() * 60000;
       return new Date(now - offset).toISOString().split('T')[0];
+    }
+
+    function getDaysAgoISO(daysAgo) {
+      const now = new Date();
+      const offset = now.getTimezoneOffset() * 60000;
+      const target = new Date(now - offset - daysAgo * 86400000);
+      return target.toISOString().split('T')[0];
+    }
+
+    function getTruckDateISO(truck) {
+      if (!truck) return '';
+      if (truck.date && /^\d{4}-\d{2}-\d{2}$/.test(String(truck.date).trim())) {
+        return String(truck.date).trim();
+      }
+      if (truck.createdAt && typeof truck.createdAt.toDate === 'function') {
+        const d = truck.createdAt.toDate();
+        const offset = d.getTimezoneOffset() * 60000;
+        return new Date(d - offset).toISOString().split('T')[0];
+      }
+      return '';
+    }
+
+    function formatShortDayMonth(isoDate) {
+      if (!isoDate) return '-';
+      const parts = isoDate.split('-');
+      if (parts.length !== 3) return isoDate;
+      return `${parts[2]}/${parts[1]}`;
     }
 
     function formatDateBR(isoDate) {
@@ -2131,6 +2170,264 @@
     }
 
     // =========================================================================
+    // RELATÓRIO PDF: RESUMO CONSOLIDADO DOS ÚLTIMOS 15 DIAS
+    // =========================================================================
+    function generate15DaysSummaryPDF() {
+      const { jsPDF } = window.jspdf;
+      const docPdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+      const endDateISO = getTodayISO();
+      const startDateISO = getDaysAgoISO(14); // 15 dias corridos (hoje - 14 dias até hoje)
+      const periodLabel = `${formatDateBR(startDateISO)} a ${formatDateBR(endDateISO)}`;
+
+      // Filtra movimentações registradas nos últimos 15 dias
+      const recentTrucks = state.trucks.filter(t => {
+        const truckDate = getTruckDateISO(t);
+        return isDateInRange(truckDate, startDateISO, endDateISO);
+      });
+
+      // Agrupa e consolida volume e datas únicas (DD/MM) por material para cada operação
+      function consolidateItemsByOperation(operationType) {
+        const mapByItem = new Map();
+
+        recentTrucks
+          .filter(t => t.type === operationType)
+          .forEach(t => {
+            const truckDateISO = getTruckDateISO(t);
+            const itemsList = Array.isArray(t.items) ? t.items : [];
+
+            itemsList.forEach(it => {
+              const itemName = getInventoryItemName(it);
+              const key = itemName.toLowerCase();
+              const qty = Number(it.qty) || 0;
+              if (qty <= 0) return;
+
+              if (!mapByItem.has(key)) {
+                mapByItem.set(key, {
+                  itemName,
+                  datesSet: new Set(),
+                  totalQty: 0
+                });
+              }
+
+              const entry = mapByItem.get(key);
+              if (truckDateISO) entry.datesSet.add(truckDateISO);
+              entry.totalQty += qty;
+            });
+          });
+
+        return Array.from(mapByItem.values())
+          .sort((a, b) => a.itemName.localeCompare(b.itemName, 'pt-BR'))
+          .map(entry => {
+            const sortedDates = Array.from(entry.datesSet)
+              .sort((a, b) => a.localeCompare(b))
+              .map(d => formatShortDayMonth(d))
+              .join(', ');
+            return {
+              itemName: entry.itemName,
+              datesFormatted: sortedDates || '-',
+              totalQty: entry.totalQty
+            };
+          });
+      }
+
+      const receivedConsolidated = consolidateItemsByOperation('Recebimento');
+      const shippedConsolidated = consolidateItemsByOperation('Expedição');
+
+      const totalReceivedUnits = receivedConsolidated.reduce((sum, r) => sum + r.totalQty, 0);
+      const totalShippedUnits = shippedConsolidated.reduce((sum, s) => sum + s.totalQty, 0);
+
+      const pageWidth = docPdf.internal.pageSize.getWidth(); // 210mm
+      const pageHeight = docPdf.internal.pageSize.getHeight(); // 297mm
+      const margin = 12;
+      const contentWidth = pageWidth - margin * 2; // 186mm
+
+      // Cabeçalho Institucional Azul-Marinho (#0B192C)
+      docPdf.setFillColor(11, 25, 44);
+      docPdf.rect(0, 0, pageWidth, 27, 'F');
+
+      // Logotipo Vetorial Dourado (#DFC068)
+      const logoCx = margin + 7;
+      const logoCy = 13.5;
+      const s = 0.145;
+      const cos45 = Math.SQRT1_2;
+      const sin45 = Math.SQRT1_2;
+
+      function mapLogoPt(lx, ly) {
+        const dx = (lx - 34) * s;
+        const dy = (ly - 34) * s;
+        return [
+          logoCx + dx * cos45 - dy * sin45,
+          logoCy + dx * sin45 + dy * cos45
+        ];
+      }
+
+      function drawLogoPolyline(points) {
+        for (let i = 0; i < points.length - 1; i++) {
+          const [x1, y1] = mapLogoPt(points[i][0], points[i][1]);
+          const [x2, y2] = mapLogoPt(points[i + 1][0], points[i + 1][1]);
+          docPdf.line(x1, y1, x2, y2);
+        }
+      }
+
+      docPdf.setDrawColor(223, 192, 104);
+      docPdf.setLineWidth(0.75);
+      drawLogoPolyline([[4, 4], [64, 4], [64, 64], [4, 64], [4, 18]]);
+      drawLogoPolyline([[16, 4], [16, 52], [52, 52], [52, 16], [16, 16]]);
+      drawLogoPolyline([[28, 28], [40, 28], [40, 40], [28, 40], [28, 28]]);
+      drawLogoPolyline([[40, 28], [52, 28]]);
+      drawLogoPolyline([[28, 40], [28, 52]]);
+
+      // Título e Período no Cabeçalho
+      docPdf.setTextColor(223, 192, 104);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setFontSize(13.5);
+      docPdf.text('CD EMBALLERGE - RESUMO DOS ÚLTIMOS 15 DIAS', margin + 17, 13);
+
+      docPdf.setTextColor(226, 232, 240);
+      docPdf.setFont('helvetica', 'normal');
+      docPdf.setFontSize(9.5);
+      docPdf.text(`Período: ${periodLabel}   |   Consolidado por Material`, margin + 17, 19.5);
+
+      // Filete Dourado
+      docPdf.setFillColor(201, 164, 73);
+      docPdf.rect(0, 27, pageWidth, 1.2, 'F');
+
+      // Quadro de Indicadores Rápidos do Período
+      docPdf.setFillColor(244, 246, 249);
+      docPdf.setDrawColor(201, 164, 73);
+      docPdf.roundedRect(margin, 32, contentWidth, 10, 1.5, 1.5, 'FD');
+
+      docPdf.setTextColor(11, 25, 44);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setFontSize(8.5);
+      docPdf.text(
+        `Resumo 15 Dias:   Total Recebido: ${totalReceivedUnits.toLocaleString('pt-BR')} un. (${receivedConsolidated.length} itens)   |   Total Expedido: ${totalShippedUnits.toLocaleString('pt-BR')} un. (${shippedConsolidated.length} itens)`,
+        margin + 3,
+        38.2
+      );
+
+      // BLOCO 1: MATERIAIS RECEBIDOS (ENTRADA)
+      docPdf.setFontSize(10.5);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setTextColor(11, 25, 44);
+      docPdf.text('1. MATERIAIS RECEBIDOS (ENTRADA)', margin, 50);
+
+      const receivedRows = receivedConsolidated.length > 0
+        ? [
+            ...receivedConsolidated.map(r => [
+              r.itemName,
+              r.datesFormatted,
+              `${r.totalQty.toLocaleString('pt-BR')} un.`
+            ]),
+            [
+              { content: 'TOTAL GERAL RECEBIDO NO PERÍODO', colSpan: 2, styles: { fontStyle: 'bold', fillColor: [232, 238, 245], textColor: [11, 25, 44] } },
+              { content: `${totalReceivedUnits.toLocaleString('pt-BR')} un.`, styles: { fontStyle: 'bold', halign: 'right', fillColor: [232, 238, 245], textColor: [11, 25, 44] } }
+            ]
+          ]
+        : [['Nenhum material recebido nos últimos 15 dias', '-', '0 un.']];
+
+      docPdf.autoTable({
+        startY: 53,
+        margin: { left: margin, right: margin },
+        tableWidth: contentWidth,
+        head: [['Item (Material)', 'Datas de Movimentação', 'Volume Total (un.)']],
+        body: receivedRows,
+        theme: 'grid',
+        headStyles: {
+          fillColor: [11, 25, 44],
+          textColor: [223, 192, 104],
+          fontStyle: 'bold',
+          fontSize: 8,
+          cellPadding: 2.2
+        },
+        styles: {
+          fontSize: 8,
+          cellPadding: 2.2,
+          valign: 'middle',
+          overflow: 'linebreak'
+        },
+        columnStyles: {
+          0: { cellWidth: 94, fontStyle: 'bold' },
+          1: { cellWidth: 56 },
+          2: { cellWidth: 36, halign: 'right', fontStyle: 'bold' }
+        }
+      });
+
+      let nextBlockY = docPdf.lastAutoTable.finalY + 10;
+      if (nextBlockY > pageHeight - 45) {
+        docPdf.addPage();
+        nextBlockY = 18;
+      }
+
+      // BLOCO 2: MATERIAIS EXPEDIDOS (SAÍDA)
+      docPdf.setFontSize(10.5);
+      docPdf.setFont('helvetica', 'bold');
+      docPdf.setTextColor(11, 25, 44);
+      docPdf.text('2. MATERIAIS EXPEDIDOS (SAÍDA)', margin, nextBlockY);
+
+      const shippedRows = shippedConsolidated.length > 0
+        ? [
+            ...shippedConsolidated.map(s => [
+              s.itemName,
+              s.datesFormatted,
+              `${s.totalQty.toLocaleString('pt-BR')} un.`
+            ]),
+            [
+              { content: 'TOTAL GERAL EXPEDIDO NO PERÍODO', colSpan: 2, styles: { fontStyle: 'bold', fillColor: [232, 238, 245], textColor: [11, 25, 44] } },
+              { content: `${totalShippedUnits.toLocaleString('pt-BR')} un.`, styles: { fontStyle: 'bold', halign: 'right', fillColor: [232, 238, 245], textColor: [11, 25, 44] } }
+            ]
+          ]
+        : [['Nenhum material expedido nos últimos 15 dias', '-', '0 un.']];
+
+      docPdf.autoTable({
+        startY: nextBlockY + 3,
+        margin: { left: margin, right: margin },
+        tableWidth: contentWidth,
+        head: [['Item (Material)', 'Datas de Movimentação', 'Volume Total (un.)']],
+        body: shippedRows,
+        theme: 'grid',
+        headStyles: {
+          fillColor: [19, 38, 64],
+          textColor: [223, 192, 104],
+          fontStyle: 'bold',
+          fontSize: 8,
+          cellPadding: 2.2
+        },
+        styles: {
+          fontSize: 8,
+          cellPadding: 2.2,
+          valign: 'middle',
+          overflow: 'linebreak'
+        },
+        columnStyles: {
+          0: { cellWidth: 94, fontStyle: 'bold' },
+          1: { cellWidth: 56 },
+          2: { cellWidth: 36, halign: 'right', fontStyle: 'bold' }
+        }
+      });
+
+      // Rodapé institucional em todas as páginas
+      const totalPages = docPdf.internal.getNumberOfPages();
+      const generatedAt = new Date().toLocaleString('pt-BR');
+      for (let p = 1; p <= totalPages; p++) {
+        docPdf.setPage(p);
+        docPdf.setFontSize(7.5);
+        docPdf.setFont('helvetica', 'normal');
+        docPdf.setTextColor(100, 116, 139);
+        docPdf.text(
+          `Emballerge — A embalagem certa gera ganho real para a operação. (Emitido em ${generatedAt})`,
+          margin,
+          pageHeight - 8
+        );
+        docPdf.text(`Página ${p} de ${totalPages}`, pageWidth - margin, pageHeight - 8, { align: 'right' });
+      }
+
+      docPdf.save('Resumo_15_Dias_CD_Emballerge.pdf');
+      showToast('PDF Resumo dos Últimos 15 Dias gerado com sucesso!');
+    }
+
+    // =========================================================================
     // EXPOSIÇÃO GLOBAL E INICIALIZAÇÃO
     // =========================================================================
     let calcExpression = '';
@@ -2263,6 +2560,7 @@
       openDiagnosticModal,
       handleDateChange,
       generatePDFReport,
+      generate15DaysSummaryPDF,
       switchTab,
       updatePartnerPlaceholder,
       addTruckDestinationBlock,
